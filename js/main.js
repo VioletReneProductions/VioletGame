@@ -547,10 +547,10 @@ async function initApp() {
   const AUTO_PHASE_SECONDS = 30;
   // The title screen runs its own prescribed atmosphere loop, on every version, starting with clear midday.
   const TITLE_PHASES = [
-    { id: 'midday', seconds: 30 },
-    { id: 'golden', seconds: 30 },
-    { id: 'twilight', seconds: 30 },
-    { id: 'midnight', seconds: 10 }
+    { id: 'midday', seconds: 10 },
+    { id: 'golden', seconds: 10 },
+    { id: 'twilight', seconds: 10 },
+    { id: 'midnight', seconds: 5 }
   ];
   let autoTime = false;
   let autoPhase = 0;
