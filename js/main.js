@@ -70,6 +70,22 @@ async function initApp() {
   const bootDetail = document.getElementById('boot-error-detail');
   if (bootDetail) bootDetail.textContent = '';
   if (bootError) bootError.hidden = true;
+
+  const params = new URLSearchParams(window.location.search);
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // The full city scene is beyond Safari's memory/GPU limits on iPhone (it crashes or renders nothing). Hold the
+  // title screen with a clear notice until a lite mode exists; ?mobile=1 opts into the full attempt anyway.
+  if (isIOS && params.get('mobile') !== '1') {
+    const track = document.getElementById('loading-track');
+    if (track) track.style.display = 'none';
+    if (bootError) {
+      bootError.innerHTML = 'iPhone support is not ready yet: the full city scene is too heavy for Safari. Please use Chrome or Edge on a computer. <a href="?mobile=1">Try the full scene anyway</a>.';
+      bootError.hidden = false;
+    }
+    return;
+  }
+
   const version = await loadVersionConfig();
   applyVersionText(version);
   const container = document.getElementById('canvas-container');
@@ -240,9 +256,6 @@ async function initApp() {
   });
 
   // 1. Initialize Three.js WebGPURenderer with 32-bit float reversedDepthBuffer
-  const params = new URLSearchParams(window.location.search);
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // iOS Safari's WebGPU path is still crash-prone for this scene: default phones to the WebGL2 backend.
   // ?webgpu=1 opts back in, ?webgl=1 forces WebGL everywhere.
   const forceWebGL = params.get('webgl') === '1' || (isIOS && params.get('webgpu') !== '1');
