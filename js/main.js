@@ -49,6 +49,7 @@ async function initApp() {
   const loadingFill = document.getElementById('loading-progress');
   const welcomeVeil = document.getElementById('welcome-veil');
   const startDriving = document.getElementById('start-drive');
+  const titleSong = document.getElementById('title-song');
 
   // The title screen's progress: the bar eases toward each boot stage, then creeps toward the next.
   let loadTarget = 0, loadShown = 0, loadSince = performance.now(), loadFrame = 0, loadReady = false;
@@ -75,6 +76,23 @@ async function initApp() {
     loadFrame = requestAnimationFrame(animateLoading);
   }
 
+  // The title theme. Browsers refuse audio before a gesture, so if the first attempt is blocked it starts on the
+  // next click or key press; leaving the title screen stops it.
+  function playTitleSong() {
+    if (!titleSong) return;
+    titleSong.volume = 0.5;
+    const resume = () => {
+      titleSong.play().catch(() => {});
+      window.removeEventListener('pointerdown', resume);
+      window.removeEventListener('keydown', resume);
+    };
+    const played = titleSong.play();
+    if (played) played.catch(() => {
+      window.addEventListener('pointerdown', resume, { once: true });
+      window.addEventListener('keydown', resume, { once: true });
+    });
+  }
+
   function titleReady() {
     if (loadReady) return;
     loadReady = true;
@@ -82,6 +100,7 @@ async function initApp() {
     loadShown = 1;
     drawLoading();
     loadingOverlay?.classList.add('ready');
+    playTitleSong();
     if (startDriving) {
       startDriving.disabled = false;
       if (!opening || !opening.start()) startDriving.focus();
@@ -90,6 +109,7 @@ async function initApp() {
 
   function startDrive() {
     if (!startDriving || startDriving.disabled || !loadReady) return;
+    titleSong?.pause();
     opening?.stop();
     controllerManager.syncPersonVisibility();
     gameplayStarted = true;
