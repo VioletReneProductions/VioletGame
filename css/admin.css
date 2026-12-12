@@ -317,3 +317,13 @@ button:disabled {
 #token-status { min-height: 1.2em; }
 #token-status.is-ok { color: var(--ok); }
 #token-status.is-error { color: var(--bad); }
+
+.test-link {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--pink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.test-link[hidden] { display: none; }

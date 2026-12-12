@@ -385,6 +385,38 @@ async function waitForVersion(id, expected, timeout = 300000) {
   return false;
 }
 
+let testTab = null;
+
+function openTestTab() {
+  try {
+    testTab = window.open('about:blank', '_blank');
+  } catch {
+    testTab = null;
+  }
+  if (testTab) {
+    try {
+      testTab.document.title = 'Waiting for the Render deploy';
+      testTab.document.body.textContent = 'Waiting for the Render deploy…';
+    } catch { /* ignore */ }
+  }
+  return testTab;
+}
+
+function testTabMessage(text) {
+  if (!testTab || testTab.closed) return;
+  try {
+    testTab.document.body.textContent = text;
+  } catch { /* ignore */ }
+}
+
+function showTestLink(url, id) {
+  const link = $('test-link');
+  if (!link) return;
+  link.href = url;
+  link.textContent = `Open ?version=${id}`;
+  link.hidden = false;
+}
+
 async function saveAndTest() {
   const config = validatedConfig();
   if (!config) return;
@@ -399,8 +431,12 @@ async function saveAndTest() {
   try { window.sessionStorage.setItem(TOKEN_KEY, token); } catch { /* ignore */ }
   try { if (hook) window.localStorage.setItem(HOOK_KEY, hook); } catch { /* ignore */ }
 
+  // Open the test tab now, inside the click. Opening it after the awaits below would be popup-blocked.
+  testTab = hook ? openTestTab() : null;
+
   setStatus('Checking GitHub token…');
   if (!(await checkToken())) {
+    testTab?.close();
     setStatus('Fix the GitHub token (see the message under it), then try again.', 'error');
     return;
   }
@@ -421,6 +457,7 @@ async function saveAndTest() {
   }
   const configText = `${JSON.stringify(config, null, 2)}\n`;
   entries.push({ path: `versions/${id}.json`, text: configText });
+  const testUrl = new URL(`./?version=${encodeURIComponent(id)}&draft=0&t=${Date.now()}`, document.baseURI).href;
 
   const button = $('save-test');
   const original = button.textContent;
@@ -428,24 +465,29 @@ async function saveAndTest() {
   setStatus('Starting…');
   try {
     const commit = await commitToGitHub(token, entries, `Add version "${id}" from the admin`, (message) => setStatus(message));
-    setStatus(`Committed ${commit.slice(0, 7)}. ${hook ? 'Triggering Render…' : 'No deploy hook set; deploy manually.'}`);
+    showTestLink(testUrl, id);
+    setStatus(`Committed ${commit.slice(0, 7)}. ${hook ? 'Triggering Render…' : 'No deploy hook set; deploy manually, then use the link below.'}`);
     if (hook) {
       try {
         await fetch(hook, { method: 'POST', mode: 'no-cors' });
       } catch {
-        setStatus(`Committed ${commit.slice(0, 7)}, but the Render hook could not be reached from the browser. Trigger it manually.`, 'error');
+        testTabMessage('The Render hook could not be reached. Trigger the deploy manually, then use the link in the admin tab.');
+        setStatus(`Committed ${commit.slice(0, 7)}, but the Render hook could not be reached from the browser. Trigger it manually, then use the link below.`, 'error');
         return;
       }
       setStatus('Waiting for the Render deploy (usually one to two minutes)…');
+      testTabMessage('Waiting for the Render deploy…');
       const deployed = await waitForVersion(id, configText);
       if (deployed) {
-        setStatus('Deployed. Opening the new version…', 'ok');
-        window.open(new URL(`./?version=${encodeURIComponent(id)}&draft=0&t=${Date.now()}`, document.baseURI).href, '_blank', 'noopener');
+        setStatus('Deployed. Opening the new version… (or use the link below)', 'ok');
+        if (testTab && !testTab.closed) testTab.location.href = testUrl;
       } else {
-        setStatus(`Committed and triggered, but versions/${id}.json did not update within 5 minutes. Check Render, then open ?version=${id}&draft=0.`, 'error');
+        testTabMessage('Timed out waiting for the deploy. Use the link in the admin tab once Render finishes.');
+        setStatus(`Committed and triggered, but versions/${id}.json did not update within 5 minutes. Check Render, then use the link below.`, 'error');
       }
     }
   } catch (error) {
+    testTab?.close();
     setStatus(`Save & Test failed: ${error.message}`, 'error');
   } finally {
     button.disabled = false;
