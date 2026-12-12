@@ -126,6 +126,7 @@ function fillForm(config) {
   $('car-color-text').value = normalizeColor(merged.car.color) || BUILTIN_DEFAULTS.car.color;
   $('car-plate').value = merged.car.plate;
   $('character-glb').value = merged.character.glb;
+  $('title-extras').checked = merged.character.titleExtras === true;
   for (const [field, clip] of CLIP_FIELDS) $(field).value = merged.character.animations[clip];
   $('opening-speaker').value = merged.opening.speaker;
   $('opening-lines').value = (merged.opening.lines || []).join('\n');
@@ -150,6 +151,7 @@ function readForm() {
     },
     character: {
       glb: $('character-glb').value.trim() || base.character.glb,
+      titleExtras: $('title-extras').checked,
       animations
     },
     opening: {

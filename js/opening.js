@@ -189,6 +189,7 @@ class OpeningScene {
   finish() {
     if (!this.playing) return;
     this.playing = false;
+    this.controllers.entities.person.character?.stopIntro?.();
     this.elapsed = this.lines.length * LINE_SECONDS;
     this.welcome?.classList.remove('opening');
     if (this.veil) this.veil.style.opacity = '0.4';
@@ -288,6 +289,7 @@ class OpeningScene {
     const person = this.controllers.entities.person;
     const car = this.controllers.entities.car;
     person.character?.stopIntro?.();
+    person.character?.endTitleScreen?.();
     if (this.saved) {
       person.position.copy(this.saved.position);
       person.heading = this.saved.heading;

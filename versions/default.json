@@ -9,6 +9,7 @@
   },
   "character": {
     "glb": "./assets/violet/violet.glb",
+    "titleExtras": true,
     "animations": {
       "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
       "idle": "./assets/hutch/Hutch_Idle.fbx",

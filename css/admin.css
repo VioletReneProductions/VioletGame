@@ -327,3 +327,18 @@ button:disabled {
 }
 
 .test-link[hidden] { display: none; }
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+label .inline-check {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--pink);
+}

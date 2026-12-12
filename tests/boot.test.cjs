@@ -32,6 +32,7 @@ test('the default version config carries every admin field', () => {
   assert.match(version.car.color, /^#[0-9a-f]{6}$/i);
   assert.equal(typeof version.car.plate, 'string');
   assert.equal(typeof version.character.glb, 'string');
+  assert.equal(version.character.titleExtras, true, 'the Violet title screen opts into the dance/punch extras');
   for (const clip of ['walk', 'idle', 'idleTurn', 'jump', 'title', 'dance', 'punch']) {
     assert.equal(typeof version.character.animations[clip], 'string', clip);
   }

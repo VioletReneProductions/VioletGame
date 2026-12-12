@@ -17,6 +17,7 @@ const BUILTIN_DEFAULTS = {
   },
   character: {
     glb: './assets/violet/violet.glb',
+    titleExtras: false,
     animations: {
       walk: './assets/hutch/Hutch_Walking_Regular.fbx',
       idle: './assets/hutch/Hutch_Idle.fbx',
