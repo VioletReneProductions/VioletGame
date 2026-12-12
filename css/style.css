@@ -2450,3 +2450,46 @@ body.is-wanted #canvas-container::after {
 }
 
 body.hud-minimized .wanted { top: var(--edge); }
+
+/* Company branding at the top of the landing page (inside the title overlay only) */
+.welcome-brand {
+  position: absolute;
+  top: clamp(16px, 3.2vh, 36px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, calc(100% - 2 * var(--side)));
+  text-align: center;
+  pointer-events: none;
+}
+
+.welcome-brand-name {
+  font-family: 'Bebas Neue', sans-serif;
+  font-weight: 400;
+  font-size: clamp(20px, 2vw, 30px);
+  letter-spacing: .18em;
+  color: #f3eee6;
+}
+
+.welcome-brand-name .welcome-pink { color: var(--pink); }
+
+.welcome-brand-copy {
+  margin: 6px auto 0;
+  max-width: 720px;
+  font-size: clamp(12px, 0.95vw, 15px);
+  line-height: 1.55;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+@media (max-width: 700px) {
+  .welcome-brand-copy { font-size: 12px; }
+}
+
+@media (max-height: 600px) {
+  .welcome-brand-copy { display: none; }
+}
+
+/* The branding goes away the moment Start is pressed (as the whole title overlay does) */
+.welcome-brand { transition: opacity 0.3s ease, visibility 0.3s; }
+.welcome.leaving .welcome-brand,
+.welcome.hidden .welcome-brand { opacity: 0; visibility: hidden; }

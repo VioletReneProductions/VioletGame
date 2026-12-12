@@ -12,6 +12,13 @@ const LINES = [
 ];
 const LINE_SECONDS = 3.2;
 
+const ARROW_KEYS = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down'
+};
+
 class OpeningScene {
   constructor({ controllers, traffic, streetcars, version = {} }) {
     const opening = version.opening || {};
@@ -32,6 +39,14 @@ class OpeningScene {
     this.stage = -1;
     this.saved = null;
     this.heading = 0;
+    // Arrow keys orbit the title-screen camera; the first one hands it over from the scripted push-in.
+    this.keys = { left: false, right: false, up: false, down: false };
+    this.freeCamera = false;
+    this.orbitReady = false;
+    this.orbitYaw = 0;
+    this.orbitHeight = 1.62;
+    this.orbitRadius = 4.5;
+    this.orbitLookY = 1.38;
     this.onKey = (event) => {
       if (!this.active) return;
       if (this.playing && (event.code === 'Space' || event.code === 'Enter')) {
@@ -42,9 +57,25 @@ class OpeningScene {
       }
       if (!this.playing && (event.code === 'Space' || event.code === 'Enter')) return; // let the focused Start button take it
       if (event.metaKey || event.ctrlKey || event.altKey || event.code === 'Tab') return;
+      const arrow = ARROW_KEYS[event.code];
+      if (arrow) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.keys[arrow] = true;
+        this.freeCamera = true;
+        return;
+      }
       // The hidden car stays parked while the opening and title menu hold the stage.
       event.preventDefault();
       event.stopPropagation();
+    };
+    this.onKeyUp = (event) => {
+      if (!this.active) return;
+      const arrow = ARROW_KEYS[event.code];
+      if (!arrow) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.keys[arrow] = false;
     };
     this.onClick = (event) => {
       if (!this.playing || (event.target instanceof Element && event.target.closest('button'))) return;
@@ -61,6 +92,9 @@ class OpeningScene {
     this.playing = true;
     this.elapsed = 0;
     this.stage = -1;
+    this.keys = { left: false, right: false, up: false, down: false };
+    this.freeCamera = false;
+    this.orbitReady = false;
     this.saved = {
       position: person.position.clone(),
       heading: person.heading,
@@ -93,6 +127,7 @@ class OpeningScene {
     if (this.startButton) this.startButton.disabled = true;
     this.showLine(0);
     window.addEventListener('keydown', this.onKey, true);
+    window.addEventListener('keyup', this.onKeyUp, true);
     this.welcome?.addEventListener('click', this.onClick);
     return true;
   }
@@ -124,9 +159,28 @@ class OpeningScene {
     }
   }
 
-  // A slow push-in on Hutch while the lines play; the same shot stays behind the title menu until Start.
+  // The scripted push-in until the arrow keys take over; then they orbit the character.
   placeCamera(camera) {
     const person = this.controllers.entities.person;
+    if (this.freeCamera) {
+      if (!this.orbitReady) {
+        const dx = camera.position.x - this.hutchX;
+        const dz = camera.position.z - this.hutchZ;
+        this.orbitRadius = Math.max(1.6, Math.hypot(dx, dz));
+        this.orbitYaw = Math.atan2(dx, dz);
+        this.orbitHeight = Math.max(0.6, camera.position.y);
+        this.orbitReady = true;
+      }
+      camera.position.set(
+        this.hutchX + Math.sin(this.orbitYaw) * this.orbitRadius,
+        this.orbitHeight,
+        this.hutchZ + Math.cos(this.orbitYaw) * this.orbitRadius
+      );
+      camera.lookAt(this.hutchX, this.orbitLookY, this.hutchZ);
+      camera.updateMatrixWorld(true);
+      person.heading = Math.atan2(camera.position.x - this.hutchX, camera.position.z - this.hutchZ);
+      return;
+    }
     const t = Math.min(1, this.elapsed / (this.lines.length * LINE_SECONDS));
     const dist = 4.5 - 0.9 * t;
     const side = 0.58;
@@ -143,6 +197,14 @@ class OpeningScene {
 
   update(dt, camera) {
     if (!this.active) return;
+    if (this.freeCamera) {
+      const turn = 1.6 * dt;
+      const rise = 1.5 * dt;
+      if (this.keys.left) this.orbitYaw += turn;
+      if (this.keys.right) this.orbitYaw -= turn;
+      if (this.keys.up) this.orbitHeight = Math.min(4.8, this.orbitHeight + rise);
+      if (this.keys.down) this.orbitHeight = Math.max(0.6, this.orbitHeight - rise);
+    }
     if (this.playing) {
       this.elapsed += dt;
       const stage = Math.min(this.lines.length - 1, Math.floor(this.elapsed / LINE_SECONDS));
@@ -160,6 +222,10 @@ class OpeningScene {
     if (this.dialogue) this.dialogue.hidden = true;
     if (this.veil) this.veil.style.opacity = '0.4';
     window.removeEventListener('keydown', this.onKey, true);
+    window.removeEventListener('keyup', this.onKeyUp, true);
+    this.keys = { left: false, right: false, up: false, down: false };
+    this.freeCamera = false;
+    this.orbitReady = false;
     this.welcome?.removeEventListener('click', this.onClick);
     const person = this.controllers.entities.person;
     const car = this.controllers.entities.car;
