@@ -29,7 +29,9 @@ function retargetClip(clip, sourceRoot, targetRoot, name) {
     const node = track.name.slice(0, dot);
     const property = track.name.slice(dot + 1);
     const sourceBone = sourceRoot.getObjectByName(node);
-    const targetBone = targetRoot.getObjectByName(node) || targetRoot.getObjectByName(`mixamorig${node}`);
+    const targetBone = targetRoot.getObjectByName(node)
+      || targetRoot.getObjectByName(`mixamorig${node}`)
+      || targetRoot.getObjectByName(node.replace(/^mixamorig/, ''));
     if (!sourceBone || !targetBone) continue;
     if (property === 'quaternion') {
       _qc.copy(targetBone.quaternion).multiply(_qa.copy(sourceBone.quaternion).invert());
@@ -166,8 +168,8 @@ class PlayerCharacter {
       this.mixer.addEventListener('finished', (event) => {
         if (event.action === this.idleTurn) this.turnRunning = false;
       });
-      this.leftFoot = model.getObjectByName('mixamorigLeftFoot');
-      this.rightFoot = model.getObjectByName('mixamorigRightFoot');
+      this.leftFoot = model.getObjectByName('mixamorigLeftFoot') || model.getObjectByName('LeftFoot');
+      this.rightFoot = model.getObjectByName('mixamorigRightFoot') || model.getObjectByName('RightFoot');
       this.model = rig;
       this.parent.add(rig);
       this.loaded = true;
