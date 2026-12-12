@@ -67,6 +67,8 @@ function applyVersionText(version) {
 async function initApp() {
   window.__violetStarted = true;
   const bootError = document.getElementById('boot-error');
+  const bootDetail = document.getElementById('boot-error-detail');
+  if (bootDetail) bootDetail.textContent = '';
   if (bootError) bootError.hidden = true;
   const version = await loadVersionConfig();
   applyVersionText(version);
@@ -1221,5 +1223,7 @@ async function initApp() {
 initApp().catch((error) => {
   console.error('[startup]', error);
   const bootError = document.getElementById('boot-error');
+  const detail = document.getElementById('boot-error-detail');
+  if (detail) detail.textContent = ` (${error?.message || error})`;
   if (bootError) bootError.hidden = false;
 });

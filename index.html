@@ -79,11 +79,23 @@
       if (box) box.hidden = false;
       var track = document.getElementById('loading-track');
       if (track) track.style.display = 'none';
+      var detail = document.getElementById('boot-error-detail');
+      if (detail && message) detail.textContent = ' ' + message;
       if (message) console.warn('[violet] ' + message);
     };
-    window.addEventListener('error', function () { window.__violetBootError('a script failed to load'); }, true);
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      if (target && target.tagName === 'SCRIPT' && /main\.js/.test(target.src || '')) {
+        window.__violetBootError('(the main module failed to load)');
+      }
+    }, true);
     setTimeout(function () {
-      window.__violetBootError('the module graph did not start within 20 s');
+      if (window.__violetStarted) return;
+      var maps = (typeof HTMLScriptElement.supports === 'function') && HTMLScriptElement.supports('importmap');
+      var gl2 = false;
+      try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+      var os = navigator.userAgent.match(/OS (\d+[_.]\d+)/);
+      window.__violetBootError('(import maps: ' + (maps ? 'yes' : 'no') + ', WebGL2: ' + (gl2 ? 'yes' : 'no') + (os ? ', iOS ' + os[1].replace('_', '.') : '') + ')');
     }, 20000);
   </script>
   <!-- Inter (UI) & Overpass (street-name signs: modelled on Highway Gothic, the US road sign typeface) -->
@@ -139,7 +151,7 @@
       <div class="welcome-loader">
         <div class="loading-track" id="loading-track" role="progressbar" aria-label="Loading Violet" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="loading-progress" id="loading-progress"></div></div>
         <div class="ready-row"><button class="welcome-start" id="start-drive" type="button" disabled>Start <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button></div>
-        <p id="boot-error" class="boot-error" role="status" hidden>The 3D engine did not start on this browser. <a href="?webgl=1">Try WebGL mode</a>, update iOS, or use Chrome/Edge on a computer.</p>
+        <p id="boot-error" class="boot-error" role="status" hidden>The 3D engine did not start on this browser.<span id="boot-error-detail"></span> <a href="?webgl=1">Try WebGL mode</a>, update iOS, or use Chrome/Edge on a computer.</p>
       </div>
     </div>
     <div class="opening-dialogue" id="opening-dialogue" aria-live="polite">
