@@ -8,7 +8,7 @@
     "plate": "TEDDLES"
   },
   "character": {
-    "glb": "./assets/ted/anime_school_girl_rigged.glb",
+    "glb": "./assets/ted/Hutch.glb",
     "animations": {
       "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
       "idle": "./assets/hutch/Hutch_Idle.fbx",
