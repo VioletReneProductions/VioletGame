@@ -1,0 +1,29 @@
+{
+  "id": "ted",
+  "title": "TED.",
+  "subtitle": "Ted line 1",
+  "tagline": "Ted line 2",
+  "car": {
+    "color": "#09f137",
+    "plate": "TEDDLES"
+  },
+  "character": {
+    "glb": "./assets/ted/anime_school_girl_rigged.glb",
+    "animations": {
+      "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
+      "idle": "./assets/hutch/Hutch_Idle.fbx",
+      "idleTurn": "./assets/hutch/Hutch_Idle_Turn.fbx",
+      "jump": "./assets/hutch/Hutch_Jumping.fbx",
+      "title": "",
+      "dance": "./assets/violet/violet-dancing.fbx"
+    }
+  },
+  "opening": {
+    "speaker": "TED",
+    "lines": [
+      "Every night, they steal another automobile off these streets.",
+      "I'm Ted. I won't rest until every last one of those thieves is caught.",
+      "When a stolen car runs... I run it down."
+    ]
+  }
+}
