@@ -74,17 +74,10 @@ async function initApp() {
   const params = new URLSearchParams(window.location.search);
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // The full city scene is beyond Safari's memory/GPU limits on iPhone (it crashes or renders nothing). Hold the
-  // title screen with a clear notice until a lite mode exists; ?mobile=1 opts into the full attempt anyway.
-  if (isIOS && params.get('mobile') !== '1') {
-    const track = document.getElementById('loading-track');
-    if (track) track.style.display = 'none';
-    if (bootError) {
-      bootError.innerHTML = 'iPhone support is not ready yet: the full city scene is too heavy for Safari. Please use Chrome or Edge on a computer. <a href="?mobile=1">Try the full scene anyway</a>.';
-      bootError.hidden = false;
-    }
-    return;
-  }
+  // Lite mode: lower internal resolution, no shadows, no SSR/GTAO/bloom chain and lighter city detail.
+  // iPhones default to it (?lite=0 opts out, ?lite=1 forces it anywhere).
+  const liteParam = params.get('lite');
+  const lite = liteParam === '1' || (isIOS && liteParam !== '0');
 
   const version = await loadVersionConfig();
   applyVersionText(version);
@@ -265,10 +258,14 @@ async function initApp() {
     reversedDepthBuffer: true,
     forceWebGL
   });
-  renderer.setPixelRatio(1.0);
+  renderer.setPixelRatio(lite ? 0.7 : 1.0);
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !lite;
   renderer.lighting = new ClusteredLighting(256, 32, 28, 48);
+  if (lite) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+  }
   container.appendChild(renderer.domElement);
 
   // Start-up phase timings (logged once as "[init] ...") to keep load-time regressions traceable
@@ -295,14 +292,14 @@ async function initApp() {
   // 3. Build Toronto's Geography, Iconic Landmarks, Blocks, Towers, Street Details & Traffic
   const cityGrid = buildCityGrid(scene);
   markInit('cityGrid');
-  const surroundings = buildSurroundings(scene);
+  const surroundings = lite ? { colliders: [] } : buildSurroundings(scene);
   markInit('surroundings');
   const { colliders: landmarkColliders } = buildLandmarks(scene);
   markInit('landmarks');
   const cityBlocks = buildCityBlocks(scene);
   markInit('blocks');
-  const towers = buildTowers(scene);
-  buildCranes(scene); // (the skyline's tower cranes)
+  const towers = lite ? { colliders: [] } : buildTowers(scene);
+  if (!lite) buildCranes(scene); // (the skyline's tower cranes)
   markInit('towers');
   const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...towers.colliders, ...surroundings.colliders, ...(cityGrid.colliders || [])];
 
@@ -317,8 +314,8 @@ async function initApp() {
     ...allColliders.filter((c) => !c.obb)
   ]);
   markInit('traffic');
-  const highwayTraffic = createHighwayTraffic(scene, cityGrid.highwayLanes);
-  const streetcars = createStreetcars(scene, trafficSystem);
+  const highwayTraffic = lite ? { update() {} } : createHighwayTraffic(scene, cityGrid.highwayLanes);
+  const streetcars = lite ? { group: new THREE.Group(), update() {} } : createStreetcars(scene, trafficSystem);
   buildRoadPaint(scene, trafficSystem.network);
   markInit('roadPaint');
 
@@ -511,55 +508,74 @@ async function initApp() {
   });
 
   // 5. TSL RenderPipeline with Half-Res Screen Space Reflections (SSRNode), Bloom & Filmic Toning
-  //    Fade out distant and matte surfaces so SSR spends its rays on visible glossy reflections.
-  const scenePass = pass(scene, cameraSystem.camera);
-  // The multisampled colour attachments (output, normal, metalRough) only need resolving, never storing: discarding
-  // them spares the GPU writing 3 x 4 samples per pixel to memory every frame (transient, memoryless attachments where
-  // the browser supports them). The multisampled depth stays stored: SSR reads it.
-  scenePass.renderTarget.storeMultisampledColorBuffer = false;
-  const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
-  const maxSSRRoughness = 0.75;
-  const sceneMRT = mrt({
-    output: output,
-    normal: normalView,
-    metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
-  });
-  sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
-  sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
-  scenePass.setMRT(sceneMRT);
+  //    Lite mode skips the entire chain (and its large float render targets) and draws straight to the canvas.
+  let renderPipeline;
+  let colorGrade;
+  let aoPass = null;
+  let scenePass = null;
+  let sceneMRT = null;
+  if (!lite) {
+    // Fade out distant and matte surfaces so SSR spends its rays on visible glossy reflections.
+    scenePass = pass(scene, cameraSystem.camera);
+    // The multisampled colour attachments (output, normal, metalRough) only need resolving, never storing: discarding
+    // them spares the GPU writing 3 x 4 samples per pixel to memory every frame (transient, memoryless attachments where
+    // the browser supports them). The multisampled depth stays stored: SSR reads it.
+    scenePass.renderTarget.storeMultisampledColorBuffer = false;
+    const ssrFade = smoothstep(360.0, 180.0, positionView.z.negate());
+    const maxSSRRoughness = 0.75;
+    sceneMRT = mrt({
+      output: output,
+      normal: normalView,
+      metalRough: vec2(roughness.lessThan(maxSSRRoughness).select(metalness.mul(ssrFade), 0), roughness)
+    });
+    sceneMRT.setBlendMode('normal', new THREE.BlendMode(THREE.MaterialBlending));
+    sceneMRT.setBlendMode('metalRough', new THREE.BlendMode(THREE.MaterialBlending));
+    scenePass.setMRT(sceneMRT);
 
-  const scenePassColor = scenePass.getTextureNode('output');
-  const scenePassDepth = scenePass.getTextureNode('depth');
-  const scenePassNormal = scenePass.getTextureNode('normal');
-  const scenePassMetalRough = scenePass.getTextureNode('metalRough');
+    const scenePassColor = scenePass.getTextureNode('output');
+    const scenePassDepth = scenePass.getTextureNode('depth');
+    const scenePassNormal = scenePass.getTextureNode('normal');
+    const scenePassMetalRough = scenePass.getTextureNode('metalRough');
 
-  const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
-    metalnessNode: scenePassMetalRough.r,
-    roughnessNode: scenePassMetalRough.g,
-    camera: cameraSystem.camera
-  });
-  ssrPass.resolutionScale = 0.5;
-  ssrPass.blurQuality = 1;
-  ssrPass.maxDistance.value = 42;
-  ssrPass.thickness.value = 0.85;
-  // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
-  ssrPass.quality.value = 0.25;
-  ssrPass.binaryRefine = true;
-  ssrPass.intensity.value = 0.50;
-  ssrPass.screenEdgeFadeBlack = true;
+    const ssrPass = ssr(scenePassColor, scenePassDepth, scenePassNormal, {
+      metalnessNode: scenePassMetalRough.r,
+      roughnessNode: scenePassMetalRough.g,
+      camera: cameraSystem.camera
+    });
+    ssrPass.resolutionScale = 0.5;
+    ssrPass.blurQuality = 1;
+    ssrPass.maxDistance.value = 42;
+    ssrPass.thickness.value = 0.85;
+    // Fewer coarse steps, then refine detected hits to keep reflection edges precise.
+    ssrPass.quality.value = 0.25;
+    ssrPass.binaryRefine = true;
+    ssrPass.intensity.value = 0.50;
+    ssrPass.screenEdgeFadeBlack = true;
 
-  // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
-  const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
-  const reflections = ssrPass.mul(reflectionMask);
-  // Ground-truth ambient occlusion from the scene pass's own depth & normals, at half resolution
-  const aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
-  aoPass.resolutionScale = 0.5;
-  aoPass.radius.value = 1.6; // metres: the foot of a wall, the underside of a car, a doorway
-  aoPass.distanceFallOff.value = 0.8;
-  aoPass.thickness.value = 1.2;
-  aoPass.samples.value = 8;
-  const colorGrade = createPostProcessing(renderer, scenePassColor, reflections, scenePassNormal, scenePassDepth, aoPass.getTextureNode());
-  const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+    // Roughness mip blur must not spread reflections back onto matte or nonreflective surfaces.
+    const reflectionMask = scenePassMetalRough.r.greaterThan(0).select(smoothstep(maxSSRRoughness, 0.55, scenePassMetalRough.g), 0);
+    const reflections = ssrPass.mul(reflectionMask);
+    // Ground-truth ambient occlusion from the scene pass's own depth & normals, at half resolution
+    aoPass = ao(scenePassDepth, scenePassNormal, cameraSystem.camera);
+    aoPass.resolutionScale = 0.5;
+    aoPass.radius.value = 1.6; // metres: the foot of a wall, the underside of a car, a doorway
+    aoPass.distanceFallOff.value = 0.8;
+    aoPass.thickness.value = 1.2;
+    aoPass.samples.value = 8;
+    colorGrade = createPostProcessing(renderer, scenePassColor, reflections, scenePassNormal, scenePassDepth, aoPass.getTextureNode());
+    renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+  } else {
+    colorGrade = {
+      applyPreset() {},
+      snowCover: { value: 0 },
+      snowUp: { value: new THREE.Vector3(0, 1, 0) },
+      snowAmbient: { value: 0 },
+      speed: { value: 0 }
+    };
+    renderPipeline = {
+      render: () => renderer.render(scene, cameraSystem.camera)
+    };
+  }
 
   // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
   const modeButtons = document.querySelectorAll('[data-mode]');
@@ -1016,7 +1032,7 @@ async function initApp() {
     for (const o of culled) o.frustumCulled = true;
   }
 
-  await precompileShaders();
+  if (!lite) await precompileShaders();
   markInit('compile');
 
   // 6. Animation Loop
@@ -1031,7 +1047,10 @@ async function initApp() {
   // while there is headroom, down a step when frames start to drop. A step that proved too much isn't tried again for
   // two minutes; the window after every change is ignored (the render targets are rebuilt)
   const quality = {
-    ratio: 1, max: Math.min(window.devicePixelRatio || 1, 2), step: 0.25, time: 0, frames: 0, settle: 3, steady: 0, blocked: new Map()
+    ratio: lite ? 0.7 : 1,
+    max: lite ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+    step: 0.25,
+    time: 0, frames: 0, settle: 3, steady: 0, blocked: new Map()
   };
   Object.assign(window.slop, { quality, weather, lightingSystem, carEffects, renderer, colorGrade, aoPass });
   function updateQuality(rawDt, now) {
@@ -1169,20 +1188,22 @@ async function initApp() {
     }
     if (warmedUp) updateSceneCulling(cameraSystem.camera.position); // the warm-up frame draws every chunk
 
-    // Render frame via TSL RenderPipeline (SSR + Bloom)
+    // Render frame via TSL RenderPipeline (SSR + Bloom), or straight to the canvas in lite mode
     if (!warmedUp) {
       // First frame = pipeline warm-up behind the loading screen, for what precompileShaders() can't reach (the shadow
       // map passes): with frustum culling off, every visible material's pipelines compile now instead of stalling the
       // first time the camera turns towards it (one chunk / shadow stand-in per shared pipeline is enough)
-      const culled = [];
-      scene.traverse((o) => {
-        if (o.frustumCulled && !o.userData.sharesPipelineWith) {
-          culled.push(o);
-          o.frustumCulled = false;
-        }
-      });
-      renderPipeline.render();
-      for (const o of culled) o.frustumCulled = true;
+      if (!lite) {
+        const culled = [];
+        scene.traverse((o) => {
+          if (o.frustumCulled && !o.userData.sharesPipelineWith) {
+            culled.push(o);
+            o.frustumCulled = false;
+          }
+        });
+        renderPipeline.render();
+        for (const o of culled) o.frustumCulled = true;
+      }
       markInit('warmup');
     }
     renderPipeline.render();
