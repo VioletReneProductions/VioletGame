@@ -111,9 +111,13 @@
         <section>
           <h2>Save &amp; Test</h2>
           <label>GitHub token
-            <input id="github-token" type="password" autocomplete="off" spellcheck="false"
-              placeholder="github_pat_… (fine-grained, Contents: read & write)" />
+            <span class="token-row">
+              <input id="github-token" type="password" autocomplete="off" spellcheck="false"
+                placeholder="github_pat_… (fine-grained, Contents: read & write)" />
+              <button id="check-token" type="button">Check</button>
+            </span>
           </label>
+          <p id="token-status" class="hint" role="status"></p>
           <label>Render deploy hook
             <input id="render-hook" type="password" autocomplete="off" spellcheck="false"
               placeholder="https://api.render.com/deploy/srv-…?key=…" />

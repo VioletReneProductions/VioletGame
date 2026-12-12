@@ -290,3 +290,30 @@ button:disabled {
   opacity: 0.6;
   cursor: progress;
 }
+
+.token-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.token-row input { flex: 1; }
+
+.token-row button {
+  flex: none;
+  margin-top: 5px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.token-row button:hover { border-color: var(--pink); color: var(--pink); }
+
+#token-status { min-height: 1.2em; }
+#token-status.is-ok { color: var(--ok); }
+#token-status.is-error { color: var(--bad); }

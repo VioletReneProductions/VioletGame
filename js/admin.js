@@ -279,8 +279,8 @@ function fileToBase64(file) {
   });
 }
 
-async function githubRequest(token, path, options = {}) {
-  const response = await fetch(`${API}/repos/${REPO.owner}/${REPO.repo}${path}`, {
+async function apiRequest(token, url, options = {}) {
+  const response = await fetch(url, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -299,6 +299,39 @@ async function githubRequest(token, path, options = {}) {
     throw new Error(`GitHub ${response.status}${detail ? `: ${detail}` : ''}`);
   }
   return response.status === 204 ? null : response.json();
+}
+
+async function githubRequest(token, path, options = {}) {
+  return apiRequest(token, `${API}/repos/${REPO.owner}/${REPO.repo}${path}`, options);
+}
+
+// Show which account the token belongs to and whether it can push to this repo.
+async function checkToken() {
+  const token = $('github-token').value.trim();
+  const status = $('token-status');
+  status.classList.remove('is-error', 'is-ok');
+  if (!token) {
+    status.textContent = 'Paste a token first.';
+    status.classList.add('is-error');
+    return false;
+  }
+  status.textContent = 'Checking token…';
+  try {
+    const user = await apiRequest(token, `${API}/user`);
+    const repo = await apiRequest(token, `${API}/repos/${REPO.owner}/${REPO.repo}`);
+    if (repo.permissions?.push !== true) {
+      status.textContent = `${user.login}: can read ${repo.full_name} but cannot push. Use Contents: Read and write with "Only select repositories" (not Public read-only), or a classic token with repo scope.`;
+      status.classList.add('is-error');
+      return false;
+    }
+    status.textContent = `${user.login}: push access to ${repo.full_name} confirmed.`;
+    status.classList.add('is-ok');
+    return true;
+  } catch (error) {
+    status.textContent = `Token check failed: ${error.message}`;
+    status.classList.add('is-error');
+    return false;
+  }
 }
 
 // Commit a set of { path, text } and { path, file } entries to main in one commit.
@@ -365,6 +398,12 @@ async function saveAndTest() {
   }
   try { window.sessionStorage.setItem(TOKEN_KEY, token); } catch { /* ignore */ }
   try { if (hook) window.localStorage.setItem(HOOK_KEY, hook); } catch { /* ignore */ }
+
+  setStatus('Checking GitHub token…');
+  if (!(await checkToken())) {
+    setStatus('Fix the GitHub token (see the message under it), then try again.', 'error');
+    return;
+  }
 
   const entries = [];
   const glbFile = $('glb-file').files[0];
@@ -433,6 +472,8 @@ function wire() {
   });
 
   $('save-test').addEventListener('click', saveAndTest);
+
+  $('check-token').addEventListener('click', checkToken);
 
   $('download').addEventListener('click', () => {
     const config = validatedConfig();
