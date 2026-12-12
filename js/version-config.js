@@ -22,7 +22,7 @@ const BUILTIN_DEFAULTS = {
       idle: './assets/hutch/Hutch_Idle.fbx',
       idleTurn: './assets/hutch/Hutch_Idle_Turn.fbx',
       jump: './assets/hutch/Hutch_Jumping.fbx',
-      catwalk: './assets/violet/violet-catwalk.fbx',
+      title: './assets/violet/violet-catwalk.fbx',
       dance: './assets/violet/violet-dancing.fbx'
     }
   },
@@ -79,6 +79,15 @@ async function readVersionFile(id) {
   }
 }
 
+// Older version files called the title-screen clip "catwalk"; keep them working.
+function migrateVersion(config) {
+  const animations = config?.character?.animations;
+  if (isPlainObject(animations) && animations.title === undefined && animations.catwalk !== undefined) {
+    animations.title = animations.catwalk;
+  }
+  return config;
+}
+
 // The merged config for the version the URL asks for; never rejects. A missing or broken file falls back to the
 // default version, then to the built-in defaults above.
 async function loadVersionConfig() {
@@ -89,7 +98,7 @@ async function loadVersionConfig() {
   const file = draft ? null : await readVersionFile(requested);
   let config = draft || file;
   if (!config && requested !== DEFAULT_VERSION) config = await readVersionFile(DEFAULT_VERSION);
-  const merged = mergeVersion(BUILTIN_DEFAULTS, config || {});
+  const merged = mergeVersion(BUILTIN_DEFAULTS, config ? migrateVersion(config) : {});
   merged.id = requested;
   return merged;
 }

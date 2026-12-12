@@ -32,7 +32,7 @@ test('the default version config carries every admin field', () => {
   assert.match(version.car.color, /^#[0-9a-f]{6}$/i);
   assert.equal(typeof version.car.plate, 'string');
   assert.equal(typeof version.character.glb, 'string');
-  for (const clip of ['walk', 'idle', 'idleTurn', 'jump', 'catwalk', 'dance']) {
+  for (const clip of ['walk', 'idle', 'idleTurn', 'jump', 'title', 'dance']) {
     assert.equal(typeof version.character.animations[clip], 'string', clip);
   }
   assert.ok(Array.isArray(version.opening.lines) && version.opening.lines.length > 0);

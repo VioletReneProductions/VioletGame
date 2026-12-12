@@ -4,10 +4,11 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
 // js/player-character.js
-// Violet, the player on foot (assets/violet/violet.glb), animated with the game's FBX clips. The GLB is a Blender
-// export whose bone frames differ from the FBX rig the clips were authored on (the Hips and AvatarRoot carry a -90°
-// and +90° X rest rotation), so tracks are retargeted by per-bone rest-pose offsets. The walk clip carries its
-// forward root motion; it is rebased in place and the character's world movement stays with the person entity.
+// The player on foot (assets/violet/violet.glb by default), animated by the clips in the version config. An FBX
+// entry loads that clip and retargets it onto the character's rig; an empty (or "none") entry uses a matching clip
+// embedded in the GLB instead, so a self-animated GLB needs no FBX files at all. A missing title clip simply means the
+// title screen's opening uses the character's idle. The walk clip's forward root motion is rebased in place and the
+// character's world movement stays with the person entity.
 
 const CHARACTER_HEIGHT = 1.75;
 
@@ -83,11 +84,13 @@ class PlayerCharacter {
     this.mixer = null;
     this.idle = null;
     this.walk = null;
+    this.idleTurn = null;
     this.jump = null;
-    this.catwalk = null;
+    this.titleAction = null;
+    this.danceClip = null;
     this.walkWeight = 0;
     this.jumpWeight = 0;
-    this.catwalkWeight = 0;
+    this.titleWeight = 0;
     this.airborne = false;
     this.turnWeight = 0;
     this.turnRunning = false;
@@ -107,15 +110,39 @@ class PlayerCharacter {
       const asset = (path, fallback) => new URL(path || fallback, document.baseURI).href;
       const character = this.assets || {};
       const animations = character.animations || {};
-      const [gltf, catwalkFbx, danceFbx, walkFbx, idleFbx, turnFbx, jumpFbx] = await Promise.all([
+      const declared = (key) => (typeof animations[key] === 'string' ? animations[key].trim() : '');
+      const wantsFile = (key) => {
+        const source = declared(key);
+        return source !== '' && source.toLowerCase() !== 'none';
+      };
+      const clipKeys = ['walk', 'idle', 'idleTurn', 'jump', 'title', 'dance'];
+      const [gltf, ...fbx] = await Promise.all([
         new GLTFLoader().loadAsync(asset(character.glb, './assets/violet/violet.glb')),
-        new FBXLoader().loadAsync(asset(animations.catwalk, './assets/violet/violet-catwalk.fbx')),
-        new FBXLoader().loadAsync(asset(animations.dance, './assets/violet/violet-dancing.fbx')),
-        new FBXLoader().loadAsync(asset(animations.walk, './assets/hutch/Hutch_Walking_Regular.fbx')),
-        new FBXLoader().loadAsync(asset(animations.idle, './assets/hutch/Hutch_Idle.fbx')),
-        new FBXLoader().loadAsync(asset(animations.idleTurn, './assets/hutch/Hutch_Idle_Turn.fbx')),
-        new FBXLoader().loadAsync(asset(animations.jump, './assets/hutch/Hutch_Jumping.fbx'))
+        ...clipKeys.map((key) => (wantsFile(key)
+          ? new FBXLoader().loadAsync(asset(declared(key), ''))
+          : Promise.resolve(null)))
       ]);
+      const sources = Object.fromEntries(clipKeys.map((key, i) => [key, fbx[i]]));
+      const embedded = gltf.animations || [];
+      const embeddedClip = (key) => {
+        const pick = (test) => embedded.find((clip) => test(clip.name || '')) || null;
+        if (key === 'idle') return pick((name) => /idle/i.test(name) && !/turn/i.test(name));
+        if (key === 'walk') return pick((name) => /walk/i.test(name) && !/cat.?walk/i.test(name));
+        if (key === 'idleTurn') return pick((name) => /turn/i.test(name));
+        if (key === 'jump') return pick((name) => /jump/i.test(name)) || pick((name) => /fall|fly/i.test(name));
+        if (key === 'title') return pick((name) => /(cat.?walk|title|intro)/i.test(name));
+        if (key === 'dance') return pick((name) => /dance/i.test(name));
+        return null;
+      };
+      const clipFor = (key) => {
+        const group = sources[key];
+        if (group && group.animations && group.animations.length) {
+          const clip = key === 'dance' ? group.animations[0] : inPlace(group.animations[0]);
+          return retargetClip(clip, group, model, key);
+        }
+        const own = embeddedClip(key);
+        return own ? own.clone() : null;
+      };
       const model = gltf.scene;
       model.name = 'Violet';
       model.traverse((o) => {
@@ -146,25 +173,41 @@ class PlayerCharacter {
       });
 
       this.mixer = new THREE.AnimationMixer(model);
-      this.walk = this.mixer.clipAction(retargetClip(inPlace(walkFbx.animations[0]), walkFbx, model, 'Walk'));
-      this.idle = this.mixer.clipAction(retargetClip(inPlace(idleFbx.animations[0]), idleFbx, model, 'Idle'));
-      this.idleTurn = this.mixer.clipAction(retargetClip(inPlace(turnFbx.animations[0]), turnFbx, model, 'IdleTurn'));
-      this.idleTurn.setLoop(THREE.LoopOnce, 1);
-      this.idleTurn.clampWhenFinished = true;
-      this.jump = this.mixer.clipAction(retargetClip(inPlace(jumpFbx.animations[0]), jumpFbx, model, 'Jump'));
-      this.jump.setLoop(THREE.LoopOnce, 1);
-      this.jump.clampWhenFinished = true;
-      this.catwalk = this.mixer.clipAction(retargetClip(inPlace(catwalkFbx.animations[0]), catwalkFbx, model, 'Catwalk'));
-      this.danceClip = retargetClip(danceFbx.animations[0], danceFbx, model, 'Dance');
-      this.catwalk.setLoop(THREE.LoopRepeat, Infinity);
+      const clips = Object.fromEntries(clipKeys.map((key) => [key, clipFor(key)]));
+      if (!clips.walk && !clips.idle) throw new Error('no walk or idle clip in the GLB or version config');
+      if (!clips.walk) {
+        clips.walk = clips.idle.clone();
+        clips.walk.name = 'WalkFallback';
+      }
+      if (!clips.idle) {
+        clips.idle = clips.walk.clone();
+        clips.idle.name = 'IdleFallback';
+      }
+      this.walk = this.mixer.clipAction(clips.walk);
+      this.idle = this.mixer.clipAction(clips.idle);
+      this.idleTurn = clips.idleTurn ? this.mixer.clipAction(clips.idleTurn) : null;
+      this.jump = clips.jump ? this.mixer.clipAction(clips.jump) : null;
+      this.titleAction = clips.title ? this.mixer.clipAction(clips.title) : null;
+      this.danceClip = clips.dance || null;
       this.walk.play();
       this.idle.play();
-      this.catwalk.play();
       this.walk.setEffectiveWeight(0);
       this.idle.setEffectiveWeight(1);
-      this.idleTurn.setEffectiveWeight(0);
-      this.jump.setEffectiveWeight(0);
-      this.catwalk.setEffectiveWeight(0);
+      if (this.idleTurn) {
+        this.idleTurn.setLoop(THREE.LoopOnce, 1);
+        this.idleTurn.clampWhenFinished = true;
+        this.idleTurn.setEffectiveWeight(0);
+      }
+      if (this.jump) {
+        this.jump.setLoop(THREE.LoopOnce, 1);
+        this.jump.clampWhenFinished = true;
+        this.jump.setEffectiveWeight(0);
+      }
+      if (this.titleAction) {
+        this.titleAction.setLoop(THREE.LoopRepeat, Infinity);
+        this.titleAction.play();
+        this.titleAction.setEffectiveWeight(0);
+      }
       this.mixer.addEventListener('finished', (event) => {
         if (event.action === this.idleTurn) this.turnRunning = false;
       });
@@ -180,12 +223,12 @@ class PlayerCharacter {
     }
   }
 
-  // The title screen's opening: Violet catwalks for the dialogue, then settles back into her idle.
+  // The title screen's opening: Violet plays her title animation for the dialogue, then settles back into her idle.
   playIntro() {
-    if (!this.loaded || !this.catwalk) return;
+    if (!this.loaded || !this.titleAction) return;
     this.intro = true;
-    this.catwalk.reset();
-    this.catwalk.play();
+    this.titleAction.reset();
+    this.titleAction.play();
   }
 
   stopIntro() {
@@ -204,6 +247,7 @@ class PlayerCharacter {
   }
 
   startIdleTurn() {
+    if (!this.idleTurn) return;
     this.idleTurn.reset();
     this.idleTurn.setLoop(THREE.LoopOnce, 1);
     this.idleTurn.clampWhenFinished = true;
@@ -215,7 +259,7 @@ class PlayerCharacter {
 
   update(dt, speed, airborne = false) {
     if (!this.loaded) return;
-    if (airborne && !this.airborne) {
+    if (airborne && !this.airborne && this.jump) {
       this.jump.reset();
       this.jump.time = 0.4;
       this.jump.setEffectiveTimeScale(1.1);
@@ -224,7 +268,7 @@ class PlayerCharacter {
       this.idleTime = 0;
     }
     this.airborne = airborne;
-    this.jumpWeight += ((airborne ? 1 : 0) - this.jumpWeight) * Math.min(1, dt * (airborne ? 16 : 9));
+    this.jumpWeight += (((airborne && this.jump) ? 1 : 0) - this.jumpWeight) * Math.min(1, dt * (airborne ? 16 : 9));
     const moving = Math.abs(speed) > 0.12;
     this.walkWeight += ((moving ? 1 : 0) - this.walkWeight) * Math.min(1, dt * 8);
     if (moving) {
@@ -233,20 +277,21 @@ class PlayerCharacter {
       this.idleTime = 0;
     } else {
       this.turnWeight += ((this.turnRunning ? 1 : 0) - this.turnWeight) * Math.min(1, dt * 5);
-      if (!this.turnRunning && !airborne && !this.intro) {
+      if (!this.turnRunning && !airborne && !this.intro && this.idleTurn) {
         this.idleTime += dt;
         if (this.idleTime >= this.nextTurn) this.startIdleTurn();
       }
     }
-    this.catwalkWeight += ((this.intro ? 1 : 0) - this.catwalkWeight) * Math.min(1, dt * 5);
-    const normal = 1 - this.catwalkWeight;
-    const groundWeight = (1 - this.jumpWeight) * normal;
+    this.titleWeight += (((this.intro && this.titleAction) ? 1 : 0) - this.titleWeight) * Math.min(1, dt * 5);
+    const normal = 1 - this.titleWeight;
+    const jumpWeight = this.jump ? this.jumpWeight : 0;
+    const groundWeight = (1 - jumpWeight) * normal;
     const walking = this.walkWeight;
     this.walk.setEffectiveWeight(walking * groundWeight);
     this.idle.setEffectiveWeight((1 - walking) * (1 - this.turnWeight) * groundWeight);
-    this.idleTurn.setEffectiveWeight(this.turnWeight * groundWeight);
-    this.jump.setEffectiveWeight(this.jumpWeight * normal);
-    this.catwalk.setEffectiveWeight(this.catwalkWeight);
+    if (this.idleTurn) this.idleTurn.setEffectiveWeight(this.turnWeight * groundWeight);
+    if (this.jump) this.jump.setEffectiveWeight(jumpWeight * normal);
+    if (this.titleAction) this.titleAction.setEffectiveWeight(this.titleWeight);
     const rate = 0.5 + Math.min(1.1, (Math.abs(speed) / 4.4) * 0.7);
     this.walk.timeScale = speed < 0 ? -rate : rate;
     this.mixer.update(dt);

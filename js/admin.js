@@ -12,7 +12,7 @@ const CLIP_FIELDS = [
   ['anim-idle', 'idle'],
   ['anim-idle-turn', 'idleTurn'],
   ['anim-jump', 'jump'],
-  ['anim-catwalk', 'catwalk'],
+  ['anim-title', 'title'],
   ['anim-dance', 'dance']
 ];
 
@@ -48,7 +48,7 @@ function fillForm(config) {
 function readForm() {
   const base = BUILTIN_DEFAULTS;
   const animations = {};
-  for (const [field, clip] of CLIP_FIELDS) animations[clip] = $(field).value.trim() || base.character.animations[clip];
+  for (const [field, clip] of CLIP_FIELDS) animations[clip] = $(field).value.trim();
   const lines = $('opening-lines').value.split('\n').map((line) => line.trim()).filter(Boolean);
   return {
     id: $('version-id').value.trim().toLowerCase(),
