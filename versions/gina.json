@@ -8,7 +8,7 @@
     "plate": "GINA"
   },
   "character": {
-    "glb": "./assets/gina/Gina.glb",
+    "glb": "./assets/gina/gina.glb",
     "animations": {
       "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
       "idle": "./assets/hutch/Hutch_Idle.fbx",
