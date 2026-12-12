@@ -87,6 +87,12 @@ class PlayerCharacter {
     this.idleTurn = null;
     this.jump = null;
     this.titleAction = null;
+    this.danceAction = null;
+    this.punchAction = null;
+    this.introActions = [];
+    this.introIndex = 0;
+    this.introTime = 0;
+    this.introActionWeights = [];
     this.danceClip = null;
     this.walkWeight = 0;
     this.jumpWeight = 0;
@@ -115,7 +121,7 @@ class PlayerCharacter {
         const source = declared(key);
         return source !== '' && source.toLowerCase() !== 'none';
       };
-      const clipKeys = ['walk', 'idle', 'idleTurn', 'jump', 'title', 'dance'];
+      const clipKeys = ['walk', 'idle', 'idleTurn', 'jump', 'title', 'dance', 'punch'];
       const [gltf, ...fbx] = await Promise.all([
         new GLTFLoader().loadAsync(asset(character.glb, './assets/violet/violet.glb')),
         ...clipKeys.map((key) => (wantsFile(key)
@@ -132,6 +138,7 @@ class PlayerCharacter {
         if (key === 'jump') return pick((name) => /jump/i.test(name)) || pick((name) => /fall|fly/i.test(name));
         if (key === 'title') return pick((name) => /(cat.?walk|title|intro)/i.test(name));
         if (key === 'dance') return pick((name) => /dance/i.test(name));
+        if (key === 'punch') return pick((name) => /punch|combo/i.test(name));
         return null;
       };
       const clipFor = (key) => {
@@ -188,6 +195,8 @@ class PlayerCharacter {
       this.idleTurn = clips.idleTurn ? this.mixer.clipAction(clips.idleTurn) : null;
       this.jump = clips.jump ? this.mixer.clipAction(clips.jump) : null;
       this.titleAction = clips.title ? this.mixer.clipAction(clips.title) : null;
+      this.danceAction = clips.dance ? this.mixer.clipAction(clips.dance) : null;
+      this.punchAction = clips.punch ? this.mixer.clipAction(clips.punch) : null;
       this.danceClip = clips.dance || null;
       this.walk.play();
       this.idle.play();
@@ -208,6 +217,14 @@ class PlayerCharacter {
         this.titleAction.play();
         this.titleAction.setEffectiveWeight(0);
       }
+      // The title screen plays its clips in turn: title (catwalk) → dance → punch combo, then around again.
+      this.introActions = [this.titleAction, this.danceAction, this.punchAction].filter(Boolean);
+      this.introActionWeights = this.introActions.map(() => 0);
+      for (const action of this.introActions) {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.setEffectiveWeight(0);
+      }
       this.mixer.addEventListener('finished', (event) => {
         if (event.action === this.idleTurn) this.turnRunning = false;
       });
@@ -225,10 +242,15 @@ class PlayerCharacter {
 
   // The title screen's opening: Violet plays her title animation for the dialogue, then settles back into her idle.
   playIntro() {
-    if (!this.loaded || !this.titleAction) return;
+    if (!this.loaded || !this.introActions.length) return;
     this.intro = true;
-    this.titleAction.reset();
-    this.titleAction.play();
+    this.introIndex = 0;
+    this.introTime = 0;
+    this.introActionWeights = this.introActions.map(() => 0);
+    for (const action of this.introActions) action.stop();
+    const first = this.introActions[0];
+    first.reset();
+    first.play();
   }
 
   stopIntro() {
@@ -282,7 +304,24 @@ class PlayerCharacter {
         if (this.idleTime >= this.nextTurn) this.startIdleTurn();
       }
     }
-    this.titleWeight += (((this.intro && this.titleAction) ? 1 : 0) - this.titleWeight) * Math.min(1, dt * 5);
+    const introActive = this.intro && this.introActions.length > 0;
+    if (introActive) {
+      this.introTime += dt;
+      const current = this.introActions[this.introIndex];
+      const duration = current.getClip().duration || 1;
+      if (this.introTime >= Math.max(0.4, duration - 0.25)) {
+        this.introIndex = (this.introIndex + 1) % this.introActions.length;
+        this.introTime = 0;
+        const next = this.introActions[this.introIndex];
+        next.reset();
+        next.play();
+      }
+      this.introActionWeights = this.introActionWeights.map((weight, index) => {
+        const target = index === this.introIndex ? 1 : 0;
+        return weight + (target - weight) * Math.min(1, dt * 6);
+      });
+    }
+    this.titleWeight += ((introActive ? 1 : 0) - this.titleWeight) * Math.min(1, dt * 5);
     const normal = 1 - this.titleWeight;
     const jumpWeight = this.jump ? this.jumpWeight : 0;
     const groundWeight = (1 - jumpWeight) * normal;
@@ -291,7 +330,9 @@ class PlayerCharacter {
     this.idle.setEffectiveWeight((1 - walking) * (1 - this.turnWeight) * groundWeight);
     if (this.idleTurn) this.idleTurn.setEffectiveWeight(this.turnWeight * groundWeight);
     if (this.jump) this.jump.setEffectiveWeight(jumpWeight * normal);
-    if (this.titleAction) this.titleAction.setEffectiveWeight(this.titleWeight);
+    this.introActions.forEach((action, index) => {
+      action.setEffectiveWeight(this.titleWeight * (this.introActionWeights[index] || 0));
+    });
     const rate = 0.5 + Math.min(1.1, (Math.abs(speed) / 4.4) * 0.7);
     this.walk.timeScale = speed < 0 ? -rate : rate;
     this.mixer.update(dt);

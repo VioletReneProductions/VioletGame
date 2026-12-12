@@ -23,7 +23,8 @@ const BUILTIN_DEFAULTS = {
       idleTurn: './assets/hutch/Hutch_Idle_Turn.fbx',
       jump: './assets/hutch/Hutch_Jumping.fbx',
       title: './assets/violet/violet-catwalk.fbx',
-      dance: './assets/violet/violet-dancing.fbx'
+      dance: './assets/violet/violet-dancing.fbx',
+      punch: './assets/violet/violet-punch-combo.fbx'
     }
   },
   opening: {

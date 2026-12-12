@@ -2493,3 +2493,8 @@ body.hud-minimized .wanted { top: var(--edge); }
 .welcome-brand { transition: opacity 0.3s ease, visibility 0.3s; }
 .welcome.leaving .welcome-brand,
 .welcome.hidden .welcome-brand { opacity: 0; visibility: hidden; }
+
+/* Drag on the title screen free-looks the camera (opening.js) */
+.welcome { user-select: none; touch-action: none; }
+
+.welcome-brand .welcome-pink { color: var(--pink); }

@@ -39,14 +39,23 @@ class OpeningScene {
     this.stage = -1;
     this.saved = null;
     this.heading = 0;
-    // Arrow keys orbit the title-screen camera; the first one hands it over from the scripted push-in.
+    // Arrow keys walk the title-screen camera around the character; dragging free-looks. Either one hands the camera
+    // over from the scripted push-in.
     this.keys = { left: false, right: false, up: false, down: false };
     this.freeCamera = false;
     this.orbitReady = false;
     this.orbitYaw = 0;
-    this.orbitHeight = 1.62;
+    this.orbitPitch = 0.05;
     this.orbitRadius = 4.5;
     this.orbitLookY = 1.38;
+    this.strafeSpeed = 0;
+    this.dollySpeed = 0;
+    this.dragging = false;
+    this.dragMoved = false;
+    this.dragX = 0;
+    this.dragY = 0;
+    this.dragStartX = 0;
+    this.dragStartY = 0;
     this.onKey = (event) => {
       if (!this.active) return;
       if (this.playing && (event.code === 'Space' || event.code === 'Enter')) {
@@ -77,9 +86,36 @@ class OpeningScene {
       event.stopPropagation();
       this.keys[arrow] = false;
     };
-    this.onClick = (event) => {
-      if (!this.playing || (event.target instanceof Element && event.target.closest('button'))) return;
-      this.finish();
+    // Drag to free-look. A click that does not drag still skips the opening dialogue.
+    this.onPointerDown = (event) => {
+      if (!this.active) return;
+      if (event.button !== undefined && event.button !== 0) return;
+      if (event.target instanceof Element && event.target.closest('button, a')) return;
+      this.dragging = true;
+      this.dragMoved = false;
+      this.dragX = this.dragStartX = event.clientX;
+      this.dragY = this.dragStartY = event.clientY;
+      this.freeCamera = true;
+    };
+    this.onPointerMove = (event) => {
+      if (!this.active || !this.dragging) return;
+      const dx = event.clientX - this.dragX;
+      const dy = event.clientY - this.dragY;
+      this.dragX = event.clientX;
+      this.dragY = event.clientY;
+      if (Math.hypot(event.clientX - this.dragStartX, event.clientY - this.dragStartY) > 4) this.dragMoved = true;
+      if (!this.orbitReady) return;
+      this.orbitYaw -= dx * 0.005;
+      this.orbitPitch = Math.max(-0.2, Math.min(1.15, this.orbitPitch + dy * 0.004));
+      event.preventDefault();
+    };
+    this.onPointerUp = () => {
+      if (!this.active || !this.dragging) return;
+      this.dragging = false;
+      if (!this.dragMoved && this.playing) this.finish();
+    };
+    this.onPointerCancel = () => {
+      this.dragging = false;
     };
   }
 
@@ -95,6 +131,11 @@ class OpeningScene {
     this.keys = { left: false, right: false, up: false, down: false };
     this.freeCamera = false;
     this.orbitReady = false;
+    this.orbitPitch = 0.05;
+    this.strafeSpeed = 0;
+    this.dollySpeed = 0;
+    this.dragging = false;
+    this.dragMoved = false;
     this.saved = {
       position: person.position.clone(),
       heading: person.heading,
@@ -128,7 +169,10 @@ class OpeningScene {
     this.showLine(0);
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKeyUp, true);
-    this.welcome?.addEventListener('click', this.onClick);
+    window.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove, { passive: false });
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
     return true;
   }
 
@@ -145,7 +189,6 @@ class OpeningScene {
   finish() {
     if (!this.playing) return;
     this.playing = false;
-    this.controllers.entities.person.character?.stopIntro?.();
     this.elapsed = this.lines.length * LINE_SECONDS;
     this.welcome?.classList.remove('opening');
     if (this.veil) this.veil.style.opacity = '0.4';
@@ -166,15 +209,20 @@ class OpeningScene {
       if (!this.orbitReady) {
         const dx = camera.position.x - this.hutchX;
         const dz = camera.position.z - this.hutchZ;
-        this.orbitRadius = Math.max(1.6, Math.hypot(dx, dz));
+        const horizontal = Math.max(0.5, Math.hypot(dx, dz));
+        this.orbitRadius = Math.max(1.8, Math.hypot(horizontal, camera.position.y - this.orbitLookY));
         this.orbitYaw = Math.atan2(dx, dz);
-        this.orbitHeight = Math.max(0.6, camera.position.y);
+        this.orbitPitch = Math.atan2(camera.position.y - this.orbitLookY, horizontal);
+        this.strafeSpeed = 0;
+        this.dollySpeed = 0;
         this.orbitReady = true;
       }
+      const horizontal = this.orbitRadius * Math.cos(this.orbitPitch);
+      const height = this.orbitLookY + this.orbitRadius * Math.sin(this.orbitPitch);
       camera.position.set(
-        this.hutchX + Math.sin(this.orbitYaw) * this.orbitRadius,
-        this.orbitHeight,
-        this.hutchZ + Math.cos(this.orbitYaw) * this.orbitRadius
+        this.hutchX + Math.sin(this.orbitYaw) * horizontal,
+        height,
+        this.hutchZ + Math.cos(this.orbitYaw) * horizontal
       );
       camera.lookAt(this.hutchX, this.orbitLookY, this.hutchZ);
       camera.updateMatrixWorld(true);
@@ -198,12 +246,17 @@ class OpeningScene {
   update(dt, camera) {
     if (!this.active) return;
     if (this.freeCamera) {
-      const turn = 1.6 * dt;
-      const rise = 1.5 * dt;
-      if (this.keys.left) this.orbitYaw += turn;
-      if (this.keys.right) this.orbitYaw -= turn;
-      if (this.keys.up) this.orbitHeight = Math.min(4.8, this.orbitHeight + rise);
-      if (this.keys.down) this.orbitHeight = Math.max(0.6, this.orbitHeight - rise);
+      // Same walk dynamics as moving the character: 4.4 m/s top speed, eased in by the same factor.
+      const max = 4.4;
+      const strafeTarget = (this.keys.right ? 1 : 0) - (this.keys.left ? 1 : 0);
+      const dollyTarget = (this.keys.up ? 1 : 0) - (this.keys.down ? 1 : 0);
+      this.strafeSpeed += (strafeTarget * max - this.strafeSpeed) * Math.min(1, dt * 10);
+      this.dollySpeed += (dollyTarget * max - this.dollySpeed) * Math.min(1, dt * 10);
+      if (this.orbitReady) {
+        const horizontal = Math.max(0.6, this.orbitRadius * Math.cos(this.orbitPitch));
+        this.orbitYaw += (this.strafeSpeed / horizontal) * dt;
+        this.orbitRadius = Math.max(1.8, Math.min(8, this.orbitRadius - this.dollySpeed * dt));
+      }
     }
     if (this.playing) {
       this.elapsed += dt;
@@ -223,9 +276,14 @@ class OpeningScene {
     if (this.veil) this.veil.style.opacity = '0.4';
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
+    window.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
     this.keys = { left: false, right: false, up: false, down: false };
     this.freeCamera = false;
     this.orbitReady = false;
+    this.dragging = false;
     this.welcome?.removeEventListener('click', this.onClick);
     const person = this.controllers.entities.person;
     const car = this.controllers.entities.car;

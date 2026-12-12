@@ -22,7 +22,8 @@ const CLIP_FIELDS = [
   ['anim-idle-turn', 'idleTurn'],
   ['anim-jump', 'jump'],
   ['anim-title', 'title'],
-  ['anim-dance', 'dance']
+  ['anim-dance', 'dance'],
+  ['anim-punch', 'punch']
 ];
 
 const FILE_FIELDS = [
@@ -31,7 +32,8 @@ const FILE_FIELDS = [
   ['file-idle-turn', 'anim-idle-turn', 'idleTurn'],
   ['file-jump', 'anim-jump', 'jump'],
   ['file-title', 'anim-title', 'title'],
-  ['file-dance', 'anim-dance', 'dance']
+  ['file-dance', 'anim-dance', 'dance'],
+  ['file-punch', 'anim-punch', 'punch']
 ];
 
 // --- The password gate (client-side only; sha256 of the password, not the password) ---
