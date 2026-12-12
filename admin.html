@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Violet — Version Admin</title>
+  <link rel="icon" href="data:," />
+  <meta name="description" content="Build and download version configs for the Violet game." />
+  <link rel="stylesheet" href="./css/admin.css" />
+</head>
+<body>
+  <header class="admin-head">
+    <div>
+      <h1>Version Admin</h1>
+      <p>Build a version config, download the JSON, commit it to <code>versions/</code>, then open the game with
+        <code>?version=&lt;id&gt;</code>. Asset paths are relative to the game root (or full URLs).</p>
+    </div>
+    <a class="admin-back" href="./">Back to the game</a>
+  </header>
+
+  <main class="admin-grid">
+    <form id="version-form" class="admin-card" autocomplete="off">
+      <section>
+        <h2>Version</h2>
+        <label>Version id
+          <input id="version-id" name="id" required maxlength="64" placeholder="season2" spellcheck="false" />
+        </label>
+        <p class="hint">Lowercase letters, numbers, dashes and underscores; saved as <code>versions/&lt;id&gt;.json</code>.</p>
+      </section>
+
+      <section>
+        <h2>Title screen</h2>
+        <label>Title <input id="title" name="title" required /></label>
+        <label>Subtitle <input id="subtitle" name="subtitle" /></label>
+        <label>Tagline <input id="tagline" name="tagline" /></label>
+        <p class="hint">Wrap text in <code>{braces}</code> to draw it in the pink accent, e.g.
+          <code>{Vi}olet {P}roductions Inc.</code></p>
+      </section>
+
+      <section>
+        <h2>Car</h2>
+        <label>Paint colour
+          <span class="color-row">
+            <input id="car-color" name="carColor" type="color" />
+            <input id="car-color-text" name="carColorText" maxlength="7" pattern="#[0-9a-fA-F]{6}" spellcheck="false" />
+          </span>
+        </label>
+        <label>Licence plate <input id="car-plate" name="carPlate" maxlength="8" spellcheck="false" /></label>
+        <p class="hint">Plate text is upper-cased; up to 8 characters.</p>
+      </section>
+
+      <section>
+        <h2>Character</h2>
+        <label>Character GLB <input id="character-glb" name="characterGlb" required spellcheck="false" /></label>
+        <div class="anim-grid">
+          <label>Walk FBX <input id="anim-walk" name="animWalk" spellcheck="false" /></label>
+          <label>Idle FBX <input id="anim-idle" name="animIdle" spellcheck="false" /></label>
+          <label>Idle-turn FBX <input id="anim-idle-turn" name="animIdleTurn" spellcheck="false" /></label>
+          <label>Jump FBX <input id="anim-jump" name="animJump" spellcheck="false" /></label>
+          <label>Catwalk FBX <input id="anim-catwalk" name="animCatwalk" spellcheck="false" /></label>
+          <label>Dance FBX <input id="anim-dance" name="animDance" spellcheck="false" /></label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Opening dialogue</h2>
+        <label>Speaker <input id="opening-speaker" name="openingSpeaker" /></label>
+        <label>Lines <textarea id="opening-lines" name="openingLines" rows="5"></textarea></label>
+        <p class="hint">One line per row; each is shown for a few seconds.</p>
+      </section>
+
+      <div class="admin-actions">
+        <button id="preview" type="button" class="primary">Preview in game</button>
+        <button id="download" type="button">Download JSON</button>
+        <button id="copy" type="button">Copy JSON</button>
+        <button id="save-draft" type="button">Save browser draft</button>
+        <button id="load-version" type="button">Load version</button>
+        <button id="reset" type="button">Reset to default</button>
+      </div>
+      <p id="status" class="admin-status" role="status"></p>
+    </form>
+
+    <aside class="admin-card json-card">
+      <h2>JSON</h2>
+      <p class="hint">Downloads as <code>versions/&lt;id&gt;.json</code>. Browser drafts are local previews only;
+        commit the file to publish the version.</p>
+      <pre id="json-preview"></pre>
+    </aside>
+  </main>
+
+  <script type="module" src="./js/admin.js"></script>
+</body>
+</html>

@@ -74,8 +74,9 @@ function inPlace(clip) {
 }
 
 class PlayerCharacter {
-  constructor(parent) {
+  constructor(parent, assets = {}) {
     this.parent = parent;
+    this.assets = assets;
     this.model = null;
     this.mixer = null;
     this.idle = null;
@@ -101,14 +102,17 @@ class PlayerCharacter {
 
   async load() {
     try {
+      const asset = (path, fallback) => new URL(path || fallback, document.baseURI).href;
+      const character = this.assets || {};
+      const animations = character.animations || {};
       const [gltf, catwalkFbx, danceFbx, walkFbx, idleFbx, turnFbx, jumpFbx] = await Promise.all([
-        new GLTFLoader().loadAsync(new URL('../assets/violet/violet.glb', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/violet/violet-catwalk.fbx', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/violet/violet-dancing.fbx', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/hutch/Hutch_Walking_Regular.fbx', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/hutch/Hutch_Idle.fbx', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/hutch/Hutch_Idle_Turn.fbx', import.meta.url).href),
-        new FBXLoader().loadAsync(new URL('../assets/hutch/Hutch_Jumping.fbx', import.meta.url).href)
+        new GLTFLoader().loadAsync(asset(character.glb, './assets/violet/violet.glb')),
+        new FBXLoader().loadAsync(asset(animations.catwalk, './assets/violet/violet-catwalk.fbx')),
+        new FBXLoader().loadAsync(asset(animations.dance, './assets/violet/violet-dancing.fbx')),
+        new FBXLoader().loadAsync(asset(animations.walk, './assets/hutch/Hutch_Walking_Regular.fbx')),
+        new FBXLoader().loadAsync(asset(animations.idle, './assets/hutch/Hutch_Idle.fbx')),
+        new FBXLoader().loadAsync(asset(animations.idleTurn, './assets/hutch/Hutch_Idle_Turn.fbx')),
+        new FBXLoader().loadAsync(asset(animations.jump, './assets/hutch/Hutch_Jumping.fbx'))
       ]);
       const model = gltf.scene;
       model.name = 'Violet';

@@ -1,0 +1,29 @@
+{
+  "id": "default",
+  "title": "VIOLET.",
+  "subtitle": "{Vi}olet {P}roductions Inc.",
+  "tagline": "Purveyors to the {VIP}'s",
+  "car": {
+    "color": "#ff5fa2",
+    "plate": "VIOLET"
+  },
+  "character": {
+    "glb": "./assets/violet/violet.glb",
+    "animations": {
+      "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
+      "idle": "./assets/hutch/Hutch_Idle.fbx",
+      "idleTurn": "./assets/hutch/Hutch_Idle_Turn.fbx",
+      "jump": "./assets/hutch/Hutch_Jumping.fbx",
+      "catwalk": "./assets/violet/violet-catwalk.fbx",
+      "dance": "./assets/violet/violet-dancing.fbx"
+    }
+  },
+  "opening": {
+    "speaker": "VIOLET",
+    "lines": [
+      "Every night, they steal another automobile off these streets.",
+      "I'm Violet. I won't rest until every last one of those thieves is caught.",
+      "When a stolen car runs... I run it down."
+    ]
+  }
+}

@@ -13,7 +13,10 @@ const LINES = [
 const LINE_SECONDS = 3.2;
 
 class OpeningScene {
-  constructor({ controllers, traffic, streetcars }) {
+  constructor({ controllers, traffic, streetcars, version = {} }) {
+    const opening = version.opening || {};
+    this.lines = Array.isArray(opening.lines) && opening.lines.length ? opening.lines.map(String) : LINES;
+    this.speakerText = String(opening.speaker || 'VIOLET');
     this.controllers = controllers;
     this.traffic = traffic;
     this.streetcars = streetcars;
@@ -96,9 +99,9 @@ class OpeningScene {
 
   showLine(index) {
     this.stage = index;
-    if (this.speaker) this.speaker.textContent = 'VIOLET';
+    if (this.speaker) this.speaker.textContent = this.speakerText;
     if (!this.line) return;
-    this.line.textContent = LINES[index];
+    this.line.textContent = this.lines[index];
     this.line.classList.remove('is-in');
     void this.line.offsetWidth;
     this.line.classList.add('is-in');
@@ -108,7 +111,7 @@ class OpeningScene {
     if (!this.playing) return;
     this.playing = false;
     this.controllers.entities.person.character?.stopIntro?.();
-    this.elapsed = LINES.length * LINE_SECONDS;
+    this.elapsed = this.lines.length * LINE_SECONDS;
     this.welcome?.classList.remove('opening');
     if (this.veil) this.veil.style.opacity = '0.4';
     if (this.dialogue) this.dialogue.hidden = true;
@@ -124,7 +127,7 @@ class OpeningScene {
   // A slow push-in on Hutch while the lines play; the same shot stays behind the title menu until Start.
   placeCamera(camera) {
     const person = this.controllers.entities.person;
-    const t = Math.min(1, this.elapsed / (LINES.length * LINE_SECONDS));
+    const t = Math.min(1, this.elapsed / (this.lines.length * LINE_SECONDS));
     const dist = 4.5 - 0.9 * t;
     const side = 0.58;
     const sin = Math.sin(this.heading);
@@ -142,9 +145,9 @@ class OpeningScene {
     if (!this.active) return;
     if (this.playing) {
       this.elapsed += dt;
-      const stage = Math.min(LINES.length - 1, Math.floor(this.elapsed / LINE_SECONDS));
+      const stage = Math.min(this.lines.length - 1, Math.floor(this.elapsed / LINE_SECONDS));
       if (stage !== this.stage) this.showLine(stage);
-      if (this.elapsed >= LINES.length * LINE_SECONDS) this.finish();
+      if (this.elapsed >= this.lines.length * LINE_SECONDS) this.finish();
     }
     this.placeCamera(camera);
   }

@@ -25,9 +25,22 @@ test('city module preloads start after the import map and before stylesheets', (
   assert.match(imports['three/addons/'], /^\.\/vendor\/three\/examples\/jsm\/$/, 'addons are served locally');
 });
 
+test('the default version config carries every admin field', () => {
+  const version = JSON.parse(readFileSync(join(__dirname, '../versions/default.json'), 'utf8'));
+  assert.equal(version.id, 'default');
+  for (const key of ['title', 'subtitle', 'tagline']) assert.equal(typeof version[key], 'string', key);
+  assert.match(version.car.color, /^#[0-9a-f]{6}$/i);
+  assert.equal(typeof version.car.plate, 'string');
+  assert.equal(typeof version.character.glb, 'string');
+  for (const clip of ['walk', 'idle', 'idleTurn', 'jump', 'catwalk', 'dance']) {
+    assert.equal(typeof version.character.animations[clip], 'string', clip);
+  }
+  assert.ok(Array.isArray(version.opening.lines) && version.opening.lines.length > 0);
+});
+
 test('native module entry and imports share canonical preloaded URLs on GitHub Pages', () => {
   const links = preloads.map((match) => match[1]);
-  assert.equal(links.length, 50);
+  assert.equal(links.length, 51);
   assert.equal(new Set(links).size, links.length, 'each module is preloaded once');
   assert.equal(entries.length, 1);
   assert.equal(entries[0][1], './js/main.js');

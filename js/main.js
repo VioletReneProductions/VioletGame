@@ -38,11 +38,35 @@ import { loadImportedCars } from './imported-cars.js';
 import { SpeederSystem } from './speeder.js';
 import { OpeningScene } from './opening.js';
 import { DanceCutscene } from './cutscene-dance.js';
+import { loadVersionConfig } from './version-config.js';
 
 // js/main.js
 // Main entry point for downtown Toronto in Three.js WebGPURenderer & TSL (three.js dev, see index.html)
 
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+const highlightText = (text) => escapeHtml(text).replace(/\{([^}]+)\}/g, '<span class="welcome-pink">$1</span>');
+const plainText = (text) => String(text).replace(/[{}]/g, '');
+
+// Version config (js/version-config.js): the title screen's text, with {braces} drawn in the pink accent.
+function applyVersionText(version) {
+  const overlay = document.getElementById('loading-overlay');
+  const heading = overlay?.querySelector('.welcome h1');
+  const credits = overlay ? [...overlay.querySelectorAll('.welcome-credit')] : [];
+  const title = String(version.title || 'VIOLET.');
+  const name = plainText(title).replace(/\.$/, '');
+  if (heading) heading.textContent = title;
+  document.title = name || 'VIOLET';
+  overlay?.setAttribute('aria-label', `Welcome to ${name}`);
+  document.getElementById('loading-track')?.setAttribute('aria-label', `Loading ${name}`);
+  if (credits[0] && version.subtitle) credits[0].innerHTML = highlightText(version.subtitle);
+  if (credits[1] && version.tagline) credits[1].innerHTML = highlightText(version.tagline);
+}
+
 async function initApp() {
+  const version = await loadVersionConfig();
+  applyVersionText(version);
   const container = document.getElementById('canvas-container');
   const loadingOverlay = document.getElementById('loading-overlay');
   const loadingTrack = loadingOverlay ? loadingOverlay.querySelector('.loading-track') : null;
@@ -274,13 +298,13 @@ async function initApp() {
   markInit('roadPaint');
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter) & Multi-Camera System
-  const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+  const controllerManager = new ThirdPersonControllerManager(scene, allColliders, version);
   const SELECTABLE_MODES = ['person', 'car', 'helicopter'];
   const playerCharacterReady = controllerManager.playerCharacterReady;
   // The player's car as a detailed model (player-car.js); the lofted one stays if it can't be fetched
-  await loadPlayerCar(controllerManager.entities.car);
+  await loadPlayerCar(controllerManager.entities.car, version.car);
   await playerCharacterReady;
-  opening = new OpeningScene({ controllers: controllerManager, traffic: trafficSystem, streetcars });
+  opening = new OpeningScene({ controllers: controllerManager, traffic: trafficSystem, streetcars, version });
   // The wreck reaction: a live dance of a clone of the player character in the cutscene panel
   const dancer = controllerManager.entities.person.character.createDancer();
   danceCutscene = cutsceneCanvas && dancer ? new DanceCutscene({ canvas: cutsceneCanvas, dancer, forceWebGL }) : null;

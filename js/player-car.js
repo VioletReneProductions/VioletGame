@@ -56,13 +56,15 @@ const MODELS = [
   }
 ];
 
-async function loadPlayerCar(car) {
+async function loadPlayerCar(car, carConfig = {}) {
   const draco = new DRACOLoader();
   draco.setDecoderPath(DRACO_URL);
   const loader = new GLTFLoader();
   loader.setDRACOLoader(draco);
+  const paintColor = carConfig.color ? new THREE.Color(carConfig.color).getHex() : null;
+  const specs = paintColor === null ? MODELS : MODELS.map((spec) => ({ ...spec, paintColor }));
   try {
-    for (const spec of MODELS) {
+    for (const spec of specs) {
       try {
         const gltf = await loader.loadAsync(spec.url);
         if (fitPlayerCar(car, gltf.scene, spec)) return true;

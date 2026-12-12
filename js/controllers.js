@@ -223,11 +223,12 @@ function driveSpeed(speed, throttle, boost, dt, drive) {
 // Walking surface for the player's pedestrian (its rig samples it around its feet)
 const personGround = (controllers, x, z) => controllers.getGroundHeight(x, z, 'person', controllers.entities.person.position.y);
 
-function createOntarioLicensePlateTexture() {
+function createOntarioLicensePlateTexture(text = 'VIOLET') {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext('2d');
+  const plate = String(text || 'VIOLET').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 8) || 'VIOLET';
   ctx.fillStyle = '#f4f6f8';
   ctx.fillRect(0, 0, 256, 128);
   ctx.strokeStyle = '#1b3f8b';
@@ -237,8 +238,14 @@ function createOntarioLicensePlateTexture() {
   ctx.font = '800 16px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('ONTARIO', 128, 26);
-  ctx.font = '900 64px JetBrains Mono, monospace';
-  ctx.fillText('VIOLET', 128, 86);
+  let size = 64;
+  const setFont = () => { ctx.font = `900 ${size}px JetBrains Mono, monospace`; };
+  setFont();
+  while (size > 26 && ctx.measureText(plate).width > 224) {
+    size -= 2;
+    setFont();
+  }
+  ctx.fillText(plate, 128, 86);
   ctx.font = 'italic 600 13px Inter, Arial, sans-serif';
   ctx.fillText('YOURS TO DISCOVER', 128, 112);
   const tex = new THREE.CanvasTexture(c);
@@ -247,9 +254,10 @@ function createOntarioLicensePlateTexture() {
 }
 
 class ThirdPersonControllerManager {
-  constructor(scene, colliders = []) {
+  constructor(scene, colliders = [], version = {}) {
     this.scene = scene;
     this.colliders = colliders;
+    this.version = version;
     this._colliderCells = null; // built on first use, see nearColliders()
     this.activeMode = 'car'; // 'person' | 'car' | 'cyclist' | 'helicopter'
 
@@ -561,7 +569,7 @@ class ThirdPersonControllerManager {
     root.name = 'PlayerPerson';
 
     // Violet on foot: the pnz character rig with its walk and idle clips
-    const character = new PlayerCharacter(root);
+    const character = new PlayerCharacter(root, this.version?.character);
 
     // Soft Under-Foot Contact Shadow (AO)
     const shadowGeo = new THREE.PlaneGeometry(0.95, 0.95);
@@ -610,7 +618,7 @@ class ThirdPersonControllerManager {
     chassisPivot.add(carBodyMesh);
 
     // 2. Ontario licence plates on the bumpers
-    const nyPlateTex = createOntarioLicensePlateTexture();
+    const nyPlateTex = createOntarioLicensePlateTexture(this.version?.car?.plate);
     const nyPlateMat = new THREE.MeshStandardNodeMaterial({ map: nyPlateTex, roughness: 0.28 });
     const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.02), nyPlateMat);
     rearPlate.position.set(0, spec.plates[1], spec.zRear - 0.006);

@@ -1,0 +1,218 @@
+/* css/admin.css — the version editor (admin.html), a quiet dark tool away from the game itself */
+
+:root {
+  --bg: #0a0f1c;
+  --panel: #121826;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f3eee6;
+  --text-2: rgba(243, 238, 230, 0.62);
+  --pink: #ff5fa2;
+  --ok: #5ee08f;
+  --bad: #ff7a6b;
+  --radius: 12px;
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 32px clamp(16px, 4vw, 56px) 56px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: var(--pink);
+}
+
+.admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 1280px;
+  margin: 0 auto 24px;
+}
+
+.admin-head h1 {
+  margin: 0 0 6px;
+  font-size: clamp(28px, 3vw, 40px);
+  letter-spacing: -0.02em;
+}
+
+.admin-head p {
+  margin: 0;
+  max-width: 760px;
+  color: var(--text-2);
+}
+
+.admin-back {
+  flex: none;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.admin-back:hover { border-color: var(--pink); color: var(--pink); }
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.7fr);
+  gap: 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .admin-grid { grid-template-columns: 1fr; }
+}
+
+.admin-card {
+  margin: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.admin-card section + section {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-card h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--pink);
+}
+
+label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+label input,
+label textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+label textarea { resize: vertical; min-height: 90px; }
+
+label input:focus,
+label textarea:focus {
+  outline: none;
+  border-color: var(--pink);
+  box-shadow: 0 0 0 3px rgba(255, 95, 162, 0.18);
+}
+
+.color-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.color-row input[type='color'] {
+  flex: none;
+  width: 52px;
+  height: 40px;
+  margin-top: 5px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.anim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+@media (max-width: 700px) {
+  .anim-grid { grid-template-columns: 1fr; }
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-actions button {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admin-actions button:hover { border-color: var(--pink); color: var(--pink); }
+
+.admin-actions button.primary {
+  border-color: var(--pink);
+  background: var(--pink);
+  color: #1a0711;
+  font-weight: 700;
+}
+
+.admin-actions button.primary:hover { background: #ff7fb3; color: #1a0711; }
+
+.admin-status {
+  min-height: 1.5em;
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.admin-status.is-error { color: var(--bad); }
+.admin-status.is-ok { color: var(--ok); }
+
+.json-card pre {
+  max-height: 70vh;
+  min-height: 320px;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  color: #cfe0ff;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
