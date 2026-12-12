@@ -96,6 +96,7 @@ class OpeningScene {
       this.dragX = this.dragStartX = event.clientX;
       this.dragY = this.dragStartY = event.clientY;
       this.freeCamera = true;
+      event.preventDefault();
     };
     this.onPointerMove = (event) => {
       if (!this.active || !this.dragging) return;
@@ -104,10 +105,10 @@ class OpeningScene {
       this.dragX = event.clientX;
       this.dragY = event.clientY;
       if (Math.hypot(event.clientX - this.dragStartX, event.clientY - this.dragStartY) > 4) this.dragMoved = true;
+      event.preventDefault();
       if (!this.orbitReady) return;
       this.orbitYaw -= dx * 0.005;
       this.orbitPitch = Math.max(-0.2, Math.min(1.15, this.orbitPitch + dy * 0.004));
-      event.preventDefault();
     };
     this.onPointerUp = () => {
       if (!this.active || !this.dragging) return;
