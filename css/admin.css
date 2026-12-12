@@ -216,3 +216,77 @@ label textarea:focus {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Password gate, file inputs and the Save & Test controls */
+#admin-app[hidden],
+.admin-gate[hidden] { display: none; }
+
+.admin-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.gate-card { width: min(400px, 100%); }
+
+.gate-card h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.gate-card button {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--pink);
+  border-radius: 8px;
+  background: var(--pink);
+  color: #1a0711;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.gate-card button:hover { background: #ff7fb3; }
+
+.admin-head-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+button.admin-back {
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.file-input {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.file-input::file-selector-button {
+  margin-right: 8px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.file-input::file-selector-button:hover { border-color: var(--pink); color: var(--pink); }
+
+.anim-field label { margin-bottom: 0; }
+
+button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

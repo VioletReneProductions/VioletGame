@@ -1,9 +1,18 @@
 import { BUILTIN_DEFAULTS, STORAGE_PREFIX, versionId, mergeVersion } from './version-config.js';
 
 // js/admin.js
-// The version editor (admin.html). Builds a complete versions/<id>.json from the form, validates it, previews it with
-// ?version=<id>, and keeps drafts in this browser's localStorage. Publishing still means downloading the JSON and
-// committing it to versions/; static hosting has no server for the admin to write to.
+// The version editor (admin.html): a client-side password gate, the version form, and the Save & Test flow. Save &
+// Test uploads the selected GLB/FBX files and the version JSON to GitHub with a fine-grained PAT (Contents: read &
+// write), commits to main, triggers the Render deploy hook, waits for this site to serve the new JSON, then opens
+// ?version=<id>. The password gate is only a speed bump: static hosting cannot keep a real secret, so never put a
+// GitHub token in this file.
+
+const REPO = { owner: 'VioletReneProductions', repo: 'VioletGame', branch: 'main' };
+const ADMIN_PASSWORD_SHA256 = 'b4ec63e8caeb5581b6443cc3197196649baae4950d672ca995fddeb864dfbc95'; // sha256('violet-admin')
+const UNLOCK_KEY = 'violet-admin-unlocked';
+const TOKEN_KEY = 'violet-admin-token';
+const HOOK_KEY = 'violet-admin-render-hook';
+const API = 'https://api.github.com';
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,6 +25,63 @@ const CLIP_FIELDS = [
   ['anim-dance', 'dance']
 ];
 
+const FILE_FIELDS = [
+  ['file-walk', 'anim-walk', 'walk'],
+  ['file-idle', 'anim-idle', 'idle'],
+  ['file-idle-turn', 'anim-idle-turn', 'idleTurn'],
+  ['file-jump', 'anim-jump', 'jump'],
+  ['file-title', 'anim-title', 'title'],
+  ['file-dance', 'anim-dance', 'dance']
+];
+
+// --- The password gate (client-side only; sha256 of the password, not the password) ---
+
+async function sha256(text) {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function isUnlocked() {
+  try {
+    return window.sessionStorage.getItem(UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function showApp() {
+  $('admin-gate').hidden = true;
+  $('admin-app').hidden = false;
+}
+
+function wireGate() {
+  $('gate-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = $('gate-status');
+    const password = $('gate-password').value;
+    status.textContent = '';
+    if (!window.crypto?.subtle) {
+      status.textContent = 'This browser cannot hash the password off a secure origin; open the page over https.';
+      return;
+    }
+    const hash = await sha256(password);
+    if (hash !== ADMIN_PASSWORD_SHA256) {
+      status.textContent = 'Wrong password.';
+      $('gate-password').select();
+      return;
+    }
+    try { window.sessionStorage.setItem(UNLOCK_KEY, '1'); } catch { /* private mode: unlocked for this page only */ }
+    showApp();
+  });
+  $('lock').addEventListener('click', () => {
+    try { window.sessionStorage.removeItem(UNLOCK_KEY); } catch { /* ignore */ }
+    window.location.reload();
+  });
+}
+
+// --- Status & form helpers ---
+
 function setStatus(message, kind = '') {
   const status = $('status');
   if (!status) return;
@@ -26,6 +92,26 @@ function setStatus(message, kind = '') {
 
 function normalizeColor(value) {
   return /^#[0-9a-f]{6}$/i.test(String(value || '').trim()) ? String(value).trim().toLowerCase() : '';
+}
+
+function currentId() {
+  return versionId($('version-id').value || BUILTIN_DEFAULTS.id);
+}
+
+function safeName(name) {
+  return String(name || 'file')
+    .replace(/^.*[\\/]/, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'file';
+}
+
+function assetPath(id, fileName) {
+  return `./assets/${id}/${safeName(fileName)}`;
+}
+
+function clearFiles() {
+  $('glb-file').value = '';
+  for (const [field] of FILE_FIELDS) $(field).value = '';
 }
 
 function fillForm(config) {
@@ -41,10 +127,11 @@ function fillForm(config) {
   for (const [field, clip] of CLIP_FIELDS) $(field).value = merged.character.animations[clip];
   $('opening-speaker').value = merged.opening.speaker;
   $('opening-lines').value = (merged.opening.lines || []).join('\n');
+  clearFiles();
   updatePreview();
 }
 
-// The complete config the form describes. Empty text falls back to the built-in default for that field.
+// The complete config the form describes. Blank animation entries stay blank (use GLB clips / no title clip).
 function readForm() {
   const base = BUILTIN_DEFAULTS;
   const animations = {};
@@ -71,11 +158,9 @@ function readForm() {
 }
 
 function updatePreview() {
-  const config = readForm();
-  $('json-preview').textContent = JSON.stringify(config, null, 2);
+  $('json-preview').textContent = JSON.stringify(readForm(), null, 2);
 }
 
-// Validated config, or null with the reason shown under the buttons.
 function validatedConfig() {
   const config = readForm();
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(config.id)) {
@@ -101,6 +186,8 @@ function validatedConfig() {
   setStatus('');
   return config;
 }
+
+// --- Drafts, version files, preview ---
 
 function saveDraft(config) {
   try {
@@ -157,6 +244,183 @@ function colorInputs() {
   });
 }
 
+function fileInputs() {
+  $('glb-file').addEventListener('change', () => {
+    const file = $('glb-file').files[0];
+    if (file) $('character-glb').value = assetPath(currentId(), file.name);
+    updatePreview();
+  });
+  for (const [fileField, pathField] of FILE_FIELDS) {
+    $(fileField).addEventListener('change', () => {
+      const file = $(fileField).files[0];
+      if (file) $(pathField).value = assetPath(currentId(), file.name);
+      updatePreview();
+    });
+  }
+}
+
+// --- GitHub + Render: Save & Test ---
+
+function base64FromBytes(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(base64FromBytes(new Uint8Array(reader.result)));
+    reader.onerror = () => reject(reader.error || new Error(`Could not read ${file.name}`));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+async function githubRequest(token, path, options = {}) {
+  const response = await fetch(`${API}/repos/${REPO.owner}/${REPO.repo}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const body = await response.json();
+      detail = body.message || '';
+    } catch { /* not JSON */ }
+    throw new Error(`GitHub ${response.status}${detail ? `: ${detail}` : ''}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+// Commit a set of { path, text } and { path, file } entries to main in one commit.
+async function commitToGitHub(token, entries, message, onProgress = () => {}) {
+  const ref = await githubRequest(token, `/git/ref/heads/${REPO.branch}`);
+  const headSha = ref.object.sha;
+  const head = await githubRequest(token, `/git/commits/${headSha}`);
+  const tree = [];
+  for (const entry of entries) {
+    onProgress(`Uploading ${entry.path}…`);
+    let content;
+    let encoding;
+    if (entry.text !== undefined) {
+      content = entry.text;
+      encoding = 'utf-8';
+    } else {
+      content = await fileToBase64(entry.file);
+      encoding = 'base64';
+    }
+    const blob = await githubRequest(token, '/git/blobs', {
+      method: 'POST',
+      body: JSON.stringify({ content, encoding })
+    });
+    tree.push({ path: entry.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+  onProgress('Committing…');
+  const newTree = await githubRequest(token, '/git/trees', {
+    method: 'POST',
+    body: JSON.stringify({ base_tree: head.tree.sha, tree })
+  });
+  const commit = await githubRequest(token, '/git/commits', {
+    method: 'POST',
+    body: JSON.stringify({ message, tree: newTree.sha, parents: [headSha] })
+  });
+  await githubRequest(token, `/git/refs/heads/${REPO.branch}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ sha: commit.sha, force: false })
+  });
+  return commit.sha;
+}
+
+async function waitForVersion(id, expected, timeout = 300000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 5000));
+    try {
+      const response = await fetch(new URL(`./versions/${id}.json?t=${Date.now()}`, document.baseURI), { cache: 'no-store' });
+      if (response.ok && (await response.text()) === expected) return true;
+    } catch { /* deploy in progress */ }
+  }
+  return false;
+}
+
+async function saveAndTest() {
+  const config = validatedConfig();
+  if (!config) return;
+  const id = config.id;
+  const token = $('github-token').value.trim();
+  const hook = $('render-hook').value.trim();
+  if (!token) {
+    setStatus('Paste a GitHub token with Contents: read & write for this repo.', 'error');
+    $('github-token').focus();
+    return;
+  }
+  try { window.sessionStorage.setItem(TOKEN_KEY, token); } catch { /* ignore */ }
+  try { if (hook) window.localStorage.setItem(HOOK_KEY, hook); } catch { /* ignore */ }
+
+  const entries = [];
+  const glbFile = $('glb-file').files[0];
+  if (glbFile) {
+    const repoPath = assetPath(id, glbFile.name).slice(2);
+    config.character.glb = `./${repoPath}`;
+    entries.push({ path: repoPath, file: glbFile });
+  }
+  for (const [fileField, , clip] of FILE_FIELDS) {
+    const file = $(fileField).files[0];
+    if (!file) continue;
+    const repoPath = assetPath(id, file.name).slice(2);
+    config.character.animations[clip] = `./${repoPath}`;
+    entries.push({ path: repoPath, file });
+  }
+  const configText = `${JSON.stringify(config, null, 2)}\n`;
+  entries.push({ path: `versions/${id}.json`, text: configText });
+
+  const button = $('save-test');
+  const original = button.textContent;
+  button.disabled = true;
+  setStatus('Starting…');
+  try {
+    const commit = await commitToGitHub(token, entries, `Add version "${id}" from the admin`, (message) => setStatus(message));
+    setStatus(`Committed ${commit.slice(0, 7)}. ${hook ? 'Triggering Render…' : 'No deploy hook set; deploy manually.'}`);
+    if (hook) {
+      try {
+        await fetch(hook, { method: 'POST', mode: 'no-cors' });
+      } catch {
+        setStatus(`Committed ${commit.slice(0, 7)}, but the Render hook could not be reached from the browser. Trigger it manually.`, 'error');
+        return;
+      }
+      setStatus('Waiting for the Render deploy (usually one to two minutes)…');
+      const deployed = await waitForVersion(id, configText);
+      if (deployed) {
+        setStatus('Deployed. Opening the new version…', 'ok');
+        window.open(new URL(`./?version=${encodeURIComponent(id)}&draft=0&t=${Date.now()}`, document.baseURI).href, '_blank', 'noopener');
+      } else {
+        setStatus(`Committed and triggered, but versions/${id}.json did not update within 5 minutes. Check Render, then open ?version=${id}&draft=0.`, 'error');
+      }
+    }
+  } catch (error) {
+    setStatus(`Save & Test failed: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
+// --- Wiring ---
+
+function prefillSettings() {
+  try { $('github-token').value = window.sessionStorage.getItem(TOKEN_KEY) || ''; } catch { /* ignore */ }
+  try { $('render-hook').value = window.localStorage.getItem(HOOK_KEY) || ''; } catch { /* ignore */ }
+}
+
 function wire() {
   document.getElementById('version-form').addEventListener('input', updatePreview);
 
@@ -167,6 +431,8 @@ function wire() {
     setStatus(`Draft for "${config.id}" saved in this browser; opening the game…`, 'ok');
     window.open(new URL(`./?version=${encodeURIComponent(config.id)}`, document.baseURI).href, '_blank', 'noopener');
   });
+
+  $('save-test').addEventListener('click', saveAndTest);
 
   $('download').addEventListener('click', () => {
     const config = validatedConfig();
@@ -199,7 +465,7 @@ function wire() {
     if (!config) return;
     const saved = saveDraft(config);
     setStatus(saved
-      ? `Draft for "${config.id}" saved in this browser. Preview with ?version=${config.id}; download it to publish.`
+      ? `Draft for "${config.id}" saved in this browser. Preview with ?version=${config.id}; Save & Test publishes it.`
       : 'Could not write to localStorage (storage full or disabled).', saved ? 'ok' : 'error');
   });
 
@@ -214,12 +480,16 @@ function wire() {
   });
 
   colorInputs();
+  fileInputs();
 }
 
+wireGate();
 wire();
+prefillSettings();
 fillForm(BUILTIN_DEFAULTS);
 const params = new URLSearchParams(window.location.search);
 const requested = params.get('version');
 if (requested) loadVersion(requested, { quiet: true }).then((loaded) => {
   if (loaded) setStatus(`Loaded version "${versionId(requested)}".`, 'ok');
 });
+if (isUnlocked()) showApp();

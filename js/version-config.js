@@ -94,7 +94,7 @@ async function loadVersionConfig() {
   const params = new URLSearchParams(window.location.search);
   const asked = params.get('version');
   const requested = versionId(asked || DEFAULT_VERSION);
-  const draft = asked === null ? null : readDraft(requested);
+  const draft = asked === null || params.get('draft') === '0' ? null : readDraft(requested);
   const file = draft ? null : await readVersionFile(requested);
   let config = draft || file;
   if (!config && requested !== DEFAULT_VERSION) config = await readVersionFile(DEFAULT_VERSION);
