@@ -141,8 +141,8 @@ async function initApp() {
     window.setTimeout(() => loadingOverlay?.classList.add('hidden'), 700);
     startDriving.blur();
     audioSystem.ready = true;
-    // Now that the drive starts, hand the atmosphere back to the prescribed auto day/night cycle.
-    setAutoTime(true, autoTimes.indexOf('golden'));
+    // Hand the atmosphere back to the normal timed auto cycle, continuing from the title's current phase.
+    setAutoTime(true, Math.max(0, autoTimes.indexOf(lightingSystem.activePresetId)));
   }
   startDriving?.addEventListener('click', startDrive);
   loadFrame = requestAnimationFrame(animateLoading);
@@ -545,9 +545,18 @@ async function initApp() {
   const autoButton = document.getElementById('time-auto');
   const autoTimes = ['midday', 'golden', 'twilight', 'midnight'];
   const AUTO_PHASE_SECONDS = 30;
+  // The title screen runs its own prescribed atmosphere loop, on every version, starting with clear midday.
+  const TITLE_PHASES = [
+    { id: 'midday', seconds: 30 },
+    { id: 'golden', seconds: 30 },
+    { id: 'twilight', seconds: 30 },
+    { id: 'midnight', seconds: 10 }
+  ];
   let autoTime = false;
   let autoPhase = 0;
   let autoElapsed = 0;
+  let titlePhase = 0;
+  let titleElapsed = 0;
   const teleportButtons = document.querySelectorAll('[data-teleport]');
   const hudToggleBtn = document.getElementById('btn-toggle-hud');
   const modeSwitch = document.getElementById('mode-switch');
@@ -763,10 +772,10 @@ async function initApp() {
   autoButton?.addEventListener('click', () => {
     setAutoTime(autoButton.getAttribute('aria-pressed') !== 'true');
   });
-  // The title screen holds golden hour and clear weather; the prescribed auto cycle (midday → golden → twilight →
-  // midnight, 30 s each) begins with the drive in startDrive().
-  setAutoTime(false, autoTimes.indexOf('golden'));
-  selectTime('golden');
+  // The title screen starts on clear midday and then follows TITLE_PHASES; the normal timed auto cycle begins with
+  // the drive in startDrive().
+  setAutoTime(false, 0);
+  selectTime('midday');
   setWeather('clear');
 
   // A mouse click mustn't leave the focus on a HUD button, or Space (jump / ascend) and Enter would press it again
@@ -1046,6 +1055,16 @@ async function initApp() {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05) * combat.timeScale;
     elapsed += dt;
 
+    // The title screen's prescribed atmosphere: clear midday → golden → twilight → a shorter midnight, repeating.
+    if (loadReady && !gameplayStarted) {
+      titleElapsed += dt;
+      const titleCurrent = TITLE_PHASES[titlePhase];
+      if (titleElapsed >= titleCurrent.seconds) {
+        titleElapsed -= titleCurrent.seconds;
+        titlePhase = (titlePhase + 1) % TITLE_PHASES.length;
+        selectTime(TITLE_PHASES[titlePhase].id);
+      }
+    }
     // Auto atmosphere: a new time of day (and with it fresh weather) every phase
     if (autoTime) {
       autoElapsed += dt;

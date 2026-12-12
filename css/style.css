@@ -2498,3 +2498,38 @@ body.hud-minimized .wanted { top: var(--edge); }
 .welcome { user-select: none; touch-action: none; }
 
 .welcome-brand .welcome-pink { color: var(--pink); }
+
+/* Sheen/backdrop behind the lower-left title lettering so it reads against any sky */
+.welcome-content { z-index: 1; }
+
+.welcome-content::before {
+  content: '';
+  position: absolute;
+  left: -14%;
+  right: -38%;
+  top: -22%;
+  bottom: -18%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(75% 80% at 24% 64%,
+    rgba(4, 8, 14, 0.9) 0%,
+    rgba(4, 8, 14, 0.62) 42%,
+    rgba(4, 8, 14, 0.22) 68%,
+    rgba(4, 8, 14, 0) 82%);
+}
+
+.welcome-content h1 { text-shadow: 0 3px 30px rgba(4, 8, 14, 0.55); }
+
+.welcome-credit:not(.welcome-credit-sub) {
+  color: rgba(246, 245, 242, 0.85);
+  text-shadow: 0 2px 16px rgba(4, 8, 14, 0.6);
+}
+
+.welcome-credit-sub { text-shadow: 0 2px 16px rgba(4, 8, 14, 0.6); }
+
+/* Title-screen overlay filters disabled for now (veil, shade and the lower-left sheen) */
+.welcome-veil,
+.welcome-shade { display: none; }
+.welcome-content::before { display: none; }
+.welcome-content h1,
+.welcome-credit { text-shadow: none; }
