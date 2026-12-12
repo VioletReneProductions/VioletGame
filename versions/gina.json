@@ -1,0 +1,29 @@
+{
+  "id": "gina",
+  "title": "GINA.",
+  "subtitle": "Custom line 1 for Gina",
+  "tagline": "Custom line 2 for Gina",
+  "car": {
+    "color": "#780be5",
+    "plate": "GINA"
+  },
+  "character": {
+    "glb": "./assets/violet/violet.glb",
+    "animations": {
+      "walk": "./assets/hutch/Hutch_Walking_Regular.fbx",
+      "idle": "./assets/hutch/Hutch_Idle.fbx",
+      "idleTurn": "./assets/hutch/Hutch_Idle_Turn.fbx",
+      "jump": "./assets/hutch/Hutch_Jumping.fbx",
+      "catwalk": "./assets/violet/violet-catwalk.fbx",
+      "dance": "./assets/violet/violet-dancing.fbx"
+    }
+  },
+  "opening": {
+    "speaker": "GINA",
+    "lines": [
+      "Every night, they steal another automobile off these streets.",
+      "I'm Violet. I won't rest until every last one of those thieves is caught.",
+      "When a stolen car runs... I run it down."
+    ]
+  }
+}
