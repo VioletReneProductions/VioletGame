@@ -91,13 +91,14 @@ class PlayerCharacter {
     this.punchAction = null;
     this.danceClip = null;
     this.titleScreen = false;
-    this.extraActions = [];
-    this.extraAction = null;
-    this.extraEnding = false;
-    this.extraElapsed = 0;
-    this.extraWeight = 0;
-    this.extraTime = 0;
-    this.nextExtra = 6 + Math.random() * 6;
+    this.useTitleSequence = false;
+    this.sequenceActive = false;
+    this.sequenceActions = [];
+    this.sequenceWeights = [];
+    this.sequenceIndex = 0;
+    this.sequenceTime = 0;
+    this.sequenceWeight = 0;
+    this.sequenceIdleDuration = 6;
     this.walkWeight = 0;
     this.jumpWeight = 0;
     this.titleWeight = 0;
@@ -221,13 +222,22 @@ class PlayerCharacter {
         this.titleAction.play();
         this.titleAction.setEffectiveWeight(0);
       }
-      // Added to the title screen's catwalk-then-idle: while idling on the menu, dance and punch combo take turns.
-      // Only versions that set character.titleExtras get them (the Violet title screen does).
-      this.extraActions = character.titleExtras === true ? [this.danceAction, this.punchAction].filter(Boolean) : [];
-      for (const action of this.extraActions) {
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-        action.setEffectiveWeight(0);
+      // Violet's title screen is a fixed performance: catwalk → dance → punch combo → idle, on repeat. Other
+      // versions keep the ordinary catwalk-then-idle opening.
+      this.useTitleSequence = character.titleExtras === true;
+      if (this.useTitleSequence) {
+        this.sequenceActions = [this.titleAction, this.danceAction, this.punchAction].filter(Boolean);
+        this.sequenceWeights = this.sequenceActions.map(() => 0);
+        this.sequenceIdleDuration = Math.max(4, this.idle ? this.idle.getClip().duration : 6);
+        for (const action of this.sequenceActions) {
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+          action.setEffectiveWeight(0);
+        }
+      } else if (this.titleAction) {
+        this.titleAction.setLoop(THREE.LoopRepeat, Infinity);
+        this.titleAction.play();
+        this.titleAction.setEffectiveWeight(0);
       }
       this.mixer.addEventListener('finished', (event) => {
         if (event.action === this.idleTurn) this.turnRunning = false;
@@ -248,13 +258,22 @@ class PlayerCharacter {
   playIntro() {
     if (!this.loaded) return;
     this.titleScreen = true;
-    this.extraAction = null;
-    this.extraEnding = false;
-    this.extraWeight = 0;
-    this.extraTime = 0;
-    this.nextExtra = 6 + Math.random() * 6;
+    if (this.useTitleSequence && this.sequenceActions.length) {
+      this.intro = false;
+      this.sequenceActive = true;
+      this.sequenceIndex = 0;
+      this.sequenceTime = 0;
+      this.sequenceWeight = 0;
+      this.sequenceWeights = this.sequenceActions.map(() => 0);
+      for (const action of this.sequenceActions) action.stop();
+      const first = this.sequenceActions[0];
+      first.reset();
+      first.play();
+      return;
+    }
     if (!this.titleAction) return;
     this.intro = true;
+    this.titleAction.setLoop(THREE.LoopRepeat, Infinity);
     this.titleAction.reset();
     this.titleAction.play();
   }
@@ -263,14 +282,16 @@ class PlayerCharacter {
     this.intro = false;
   }
 
-  // Start presses end the title screen: stop the catwalk and any dance/punch one-shot still fading out.
+  // Start presses end the title screen, including Violet's performance sequence.
   endTitleScreen() {
     this.titleScreen = false;
     this.intro = false;
-    if (this.extraAction) this.extraAction.stop();
-    this.extraAction = null;
-    this.extraEnding = false;
-    this.extraWeight = 0;
+    if (this.sequenceActive) {
+      for (const action of this.sequenceActions) action.stop();
+    }
+    this.sequenceActive = false;
+    this.sequenceWeight = 0;
+    this.sequenceWeights = this.sequenceActions.map(() => 0);
   }
 
   // A standalone copy of Violet for the wreck cutscene, dancing in its own little scene.
@@ -315,58 +336,53 @@ class PlayerCharacter {
       this.idleTime = 0;
     } else {
       this.turnWeight += ((this.turnRunning ? 1 : 0) - this.turnWeight) * Math.min(1, dt * 5);
-      if (!this.turnRunning && !airborne && !this.intro && !this.extraAction && this.idleTurn) {
+      if (!this.turnRunning && !airborne && !this.intro && !this.sequenceActive && this.idleTurn) {
         this.idleTime += dt;
         if (this.idleTime >= this.nextTurn) this.startIdleTurn();
       }
     }
-    this.titleWeight += (((this.intro && this.titleAction) ? 1 : 0) - this.titleWeight) * Math.min(1, dt * 5);
-    const normal = 1 - this.titleWeight;
-
-    // The title menu's idle keeps its ordinary behaviour; every so often a dance or punch combo plays on top.
-    let extraTarget = 0;
-    if (this.titleScreen && !this.intro) {
-      if (!this.extraAction) {
-        this.extraTime += dt;
-        if (this.extraTime >= this.nextExtra && this.extraActions.length) {
-          this.extraAction = this.extraActions[Math.floor(Math.random() * this.extraActions.length)];
-          this.extraAction.reset();
-          this.extraAction.play();
-          this.extraAction.setEffectiveWeight(0);
-          this.extraEnding = false;
-          this.extraElapsed = 0;
-          this.extraTime = 0;
-          this.idleTime = 0;
-          this.turnRunning = false;
+    let normal = 1;
+    if (this.useTitleSequence && this.sequenceActive && this.sequenceActions.length) {
+      // One step per clip; the last step is the ordinary idle, held for one idle cycle before catwalk again.
+      this.sequenceTime += dt;
+      const idleStep = this.sequenceActions.length;
+      const current = this.sequenceIndex < idleStep ? this.sequenceActions[this.sequenceIndex] : null;
+      const stepDuration = current ? (current.getClip().duration || 1) : this.sequenceIdleDuration;
+      if (this.sequenceTime >= Math.max(0.4, stepDuration - 0.25)) {
+        this.sequenceTime = 0;
+        this.sequenceIndex = (this.sequenceIndex + 1) % (idleStep + 1);
+        const next = this.sequenceIndex < idleStep ? this.sequenceActions[this.sequenceIndex] : null;
+        if (next) {
+          next.reset();
+          next.play();
         }
       }
-      if (this.extraAction) {
-        this.extraElapsed += dt;
-        const duration = this.extraAction.getClip().duration || 1;
-        if (!this.extraEnding && this.extraElapsed >= Math.max(0.4, duration - 0.25)) {
-          this.extraEnding = true;
-          this.extraTime = 0;
-          this.nextExtra = 7 + Math.random() * 7;
-        }
-        if (!this.extraEnding) extraTarget = 1;
-      }
+      this.sequenceWeights = this.sequenceActions.map((action, index) => {
+        const weight = this.sequenceWeights[index] || 0;
+        const target = index === this.sequenceIndex ? 1 : 0;
+        return weight + (target - weight) * Math.min(1, dt * 6);
+      });
+      const sequenceTarget = this.sequenceIndex < idleStep ? 1 : 0;
+      this.sequenceWeight += (sequenceTarget - this.sequenceWeight) * Math.min(1, dt * 5);
+      this.titleWeight += (0 - this.titleWeight) * Math.min(1, dt * 5);
+      normal = 1 - this.sequenceWeight;
+    } else {
+      this.titleWeight += (((this.intro && this.titleAction) ? 1 : 0) - this.titleWeight) * Math.min(1, dt * 5);
+      normal = 1 - this.titleWeight;
     }
-    this.extraWeight += (extraTarget - this.extraWeight) * Math.min(1, dt * 6);
-    if (this.extraAction && this.extraEnding && this.extraWeight < 0.02) {
-      this.extraAction.stop();
-      this.extraAction = null;
-      this.extraEnding = false;
-    }
-    const extraBlend = 1 - this.extraWeight;
     const jumpWeight = this.jump ? this.jumpWeight : 0;
-    const groundWeight = (1 - jumpWeight) * normal * extraBlend;
+    const groundWeight = (1 - jumpWeight) * normal;
     const walking = this.walkWeight;
     this.walk.setEffectiveWeight(walking * groundWeight);
     this.idle.setEffectiveWeight((1 - walking) * (1 - this.turnWeight) * groundWeight);
     if (this.idleTurn) this.idleTurn.setEffectiveWeight(this.turnWeight * groundWeight);
-    if (this.jump) this.jump.setEffectiveWeight(jumpWeight * normal * extraBlend);
-    if (this.titleAction) this.titleAction.setEffectiveWeight(this.titleWeight);
-    if (this.extraAction) this.extraAction.setEffectiveWeight(this.extraWeight * normal);
+    if (this.jump) this.jump.setEffectiveWeight(jumpWeight * normal);
+    if (!this.useTitleSequence && this.titleAction) this.titleAction.setEffectiveWeight(this.titleWeight);
+    if (this.sequenceActive) {
+      this.sequenceActions.forEach((action, index) => {
+        action.setEffectiveWeight(this.sequenceWeights[index] || 0);
+      });
+    }
     const rate = 0.5 + Math.min(1.1, (Math.abs(speed) / 4.4) * 0.7);
     this.walk.timeScale = speed < 0 ? -rate : rate;
     this.mixer.update(dt);
