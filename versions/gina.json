@@ -14,7 +14,7 @@
       "idle": "./assets/hutch/Hutch_Idle.fbx",
       "idleTurn": "./assets/hutch/Hutch_Idle_Turn.fbx",
       "jump": "./assets/hutch/Hutch_Jumping.fbx",
-      "title": "./assets/violet/violet-catwalk.fbx",
+      "title": "",
       "dance": "./assets/violet/violet-dancing.fbx"
     }
   },
