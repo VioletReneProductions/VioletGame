@@ -298,7 +298,7 @@ async function initApp() {
   markInit('landmarks');
   const cityBlocks = buildCityBlocks(scene);
   markInit('blocks');
-  const towers = lite ? { colliders: [] } : buildTowers(scene);
+  const towers = buildTowers(scene);
   if (!lite) buildCranes(scene); // (the skyline's tower cranes)
   markInit('towers');
   const allColliders = [...landmarkColliders, ...cityBlocks.colliders, ...towers.colliders, ...surroundings.colliders, ...(cityGrid.colliders || [])];
