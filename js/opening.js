@@ -120,6 +120,36 @@ class OpeningScene {
     };
   }
 
+  // The title-screen character should stand on the nearest sidewalk beside the car, never in the roadway.
+  isInsideBuilding(x, z) {
+    const margin = 0.45;
+    return this.controllers.nearColliders(x, z, 1).some((c) => c.maxY > 1.2
+      && x > c.minX - margin && x < c.maxX + margin
+      && z > c.minZ - margin && z < c.maxZ + margin);
+  }
+
+  findSidewalkSpot(car) {
+    const sin = Math.sin(this.heading);
+    const cos = Math.cos(this.heading);
+    let best = null;
+    for (const side of [1, -1]) {
+      for (let lateral = 2.4; lateral <= 11; lateral += 0.4) {
+        // Walk out from the car until the raised curb island starts, then step 0.9 m in from the curb.
+        const edgeX = car.position.x + cos * lateral * side;
+        const edgeZ = car.position.z - sin * lateral * side;
+        if (!this.controllers.isPointOnSidewalk(edgeX, edgeZ)) continue;
+        const x = edgeX + cos * 0.9 * side;
+        const z = edgeZ - sin * 0.9 * side;
+        const point = this.controllers.isPointOnSidewalk(x, z) && !this.isInsideBuilding(x, z)
+          ? { x, z }
+          : (!this.isInsideBuilding(edgeX, edgeZ) ? { x: edgeX, z: edgeZ } : null);
+        if (point) best = { ...point, lateral };
+        break;
+      }
+    }
+    return best;
+  }
+
   start() {
     if (this.active) return false;
     const person = this.controllers.entities.person;
@@ -154,8 +184,17 @@ class OpeningScene {
     this.heading = car.heading;
     const sin = Math.sin(this.heading);
     const cos = Math.cos(this.heading);
-    this.hutchX = car.position.x + sin * 2.4;
-    this.hutchZ = car.position.z + cos * 2.4;
+    const sidewalk = this.findSidewalkSpot(car);
+    if (sidewalk) {
+      this.hutchX = sidewalk.x;
+      this.hutchZ = sidewalk.z;
+    } else if (this.saved && this.controllers.isPointOnSidewalk(this.saved.position.x, this.saved.position.z)) {
+      this.hutchX = this.saved.position.x;
+      this.hutchZ = this.saved.position.z;
+    } else {
+      this.hutchX = car.position.x + sin * 2.4;
+      this.hutchZ = car.position.z + cos * 2.4;
+    }
     person.position.set(this.hutchX, this.controllers.getGroundHeight(this.hutchX, this.hutchZ, 'person', 0), this.hutchZ);
     person.heading = this.heading + Math.PI;
     person.speed = 0;
@@ -219,8 +258,15 @@ class OpeningScene {
         this.dollySpeed = 0;
         this.orbitReady = true;
       }
+      // Keep the orbit camera above the street: clamp its height, then fold the clamp back into the pitch so the
+      // drag/keys stay consistent (looking up at Violet from street level is fine, going under it is not).
+      let height = this.orbitLookY + this.orbitRadius * Math.sin(this.orbitPitch);
+      const floor = this.controllers.getGroundHeight(this.hutchX, this.hutchZ, 'person', 0) + 0.5;
+      if (height < floor) {
+        height = floor;
+        this.orbitPitch = Math.asin(Math.max(-1, Math.min(1, (height - this.orbitLookY) / this.orbitRadius)));
+      }
       const horizontal = this.orbitRadius * Math.cos(this.orbitPitch);
-      const height = this.orbitLookY + this.orbitRadius * Math.sin(this.orbitPitch);
       camera.position.set(
         this.hutchX + Math.sin(this.orbitYaw) * horizontal,
         height,
