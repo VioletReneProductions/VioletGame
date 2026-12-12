@@ -2505,3 +2505,13 @@ body.hud-minimized .wanted { top: var(--edge); }
 
 /* Never let a pointer drag start a native image/text drag on the title screen */
 .welcome img { -webkit-user-drag: none; user-drag: none; }
+
+.boot-error {
+  margin: 10px 0 0;
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #ffb3c7;
+}
+
+.boot-error a { color: var(--pink); }

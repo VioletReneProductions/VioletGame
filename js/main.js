@@ -65,6 +65,9 @@ function applyVersionText(version) {
 }
 
 async function initApp() {
+  window.__violetStarted = true;
+  const bootError = document.getElementById('boot-error');
+  if (bootError) bootError.hidden = true;
   const version = await loadVersionConfig();
   applyVersionText(version);
   const container = document.getElementById('canvas-container');
@@ -235,7 +238,12 @@ async function initApp() {
   });
 
   // 1. Initialize Three.js WebGPURenderer with 32-bit float reversedDepthBuffer
-  const forceWebGL = new URLSearchParams(window.location.search).get('webgl') === '1';
+  const params = new URLSearchParams(window.location.search);
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iOS Safari's WebGPU path is still crash-prone for this scene: default phones to the WebGL2 backend.
+  // ?webgpu=1 opts back in, ?webgl=1 forces WebGL everywhere.
+  const forceWebGL = params.get('webgl') === '1' || (isIOS && params.get('webgpu') !== '1');
   const renderer = new THREE.WebGPURenderer({
     antialias: true,
     powerPreference: 'high-performance',
@@ -1210,4 +1218,8 @@ async function initApp() {
   });
 }
 
-initApp();
+initApp().catch((error) => {
+  console.error('[startup]', error);
+  const bootError = document.getElementById('boot-error');
+  if (bootError) bootError.hidden = false;
+});
