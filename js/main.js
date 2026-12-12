@@ -141,6 +141,8 @@ async function initApp() {
     window.setTimeout(() => loadingOverlay?.classList.add('hidden'), 700);
     startDriving.blur();
     audioSystem.ready = true;
+    // Now that the drive starts, hand the atmosphere back to the prescribed auto day/night cycle.
+    setAutoTime(true, autoTimes.indexOf('golden'));
   }
   startDriving?.addEventListener('click', startDrive);
   loadFrame = requestAnimationFrame(animateLoading);
@@ -761,7 +763,11 @@ async function initApp() {
   autoButton?.addEventListener('click', () => {
     setAutoTime(autoButton.getAttribute('aria-pressed') !== 'true');
   });
-  setAutoTime(true, autoTimes.indexOf('golden'));
+  // The title screen holds golden hour and clear weather; the prescribed auto cycle (midday → golden → twilight →
+  // midnight, 30 s each) begins with the drive in startDrive().
+  setAutoTime(false, autoTimes.indexOf('golden'));
+  selectTime('golden');
+  setWeather('clear');
 
   // A mouse click mustn't leave the focus on a HUD button, or Space (jump / ascend) and Enter would press it again
   document.addEventListener('click', (e) => {
