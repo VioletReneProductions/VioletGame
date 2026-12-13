@@ -2515,3 +2515,18 @@ body.hud-minimized .wanted { top: var(--edge); }
 }
 
 .boot-error a { color: var(--pink); }
+
+/* Underwater tint while the car is on the harbour bed (main.js) */
+.underwater-tint {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(40, 140, 170, 0.18), rgba(3, 34, 54, 0.62)),
+    linear-gradient(rgba(18, 88, 118, 0.28), rgba(2, 20, 35, 0.5));
+}
+
+body.is-underwater .underwater-tint { opacity: 1; }

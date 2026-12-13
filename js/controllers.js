@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CITY_BOUNDS, isTypingInField, blockAt, pushOntoLand, SPAWN } from './city-config.js';
+import { CITY_BOUNDS, isTypingInField, blockAt, pushOntoLand, waterDistance, SPAWN } from './city-config.js';
 import { surfaceAt, clampToSegment } from './expressways.js';
 import { cityUniforms, createCarPaintMaterial, createContactShadowMaterial } from './tsl-materials.js';
 import {
@@ -435,6 +435,7 @@ class ThirdPersonControllerManager {
       ent.rpm = ENVISION.idle;
       ent.pitchVel = ent.rollVel = ent.heaveY = ent.heaveVel = 0;
       ent.airborne = false;
+      ent.inWater = false;
       ent.vy = 0;
       ent.flightTime = 0;
       ent.airPitch = 0;
@@ -701,6 +702,7 @@ class ThirdPersonControllerManager {
       heaveY: 0,
       heaveVel: 0,
       airborne: false,
+      inWater: false,
       vy: 0,
       flightTime: 0,
       airPitch: 0,
@@ -971,7 +973,10 @@ class ThirdPersonControllerManager {
   // from there, else the street or the sidewalk
   getGroundHeight(x, z, mode = 'person', y = 0) {
     // (a car as a whole stays at road level for everything that places it; its wheels ('wheel') climb the curbs)
-    const base = (mode === 'person' || mode === 'wheel') && this.isPointOnSidewalk(x, z) ? CITY_BOUNDS.sidewalkHeight : 0.0;
+    const onHarbour = (mode === 'car' || mode === 'wheel') && waterDistance(x, z) < 0.5;
+    const base = onHarbour
+      ? CITY_BOUNDS.waterLevel - 1.8 // the harbour bed: the car drives on, underwater
+      : ((mode === 'person' || mode === 'wheel') && this.isPointOnSidewalk(x, z) ? CITY_BOUNDS.sidewalkHeight : 0.0);
     const deck = surfaceAt(x, z, y + 1.0);
     return deck ? Math.max(base, deck.y) : base;
   }
@@ -1048,12 +1053,15 @@ class ThirdPersonControllerManager {
     // Downtown's ground or the expressways (the helicopter may roam out over the lake & the rest of the city)
     const heli = this.activeMode === 'helicopter';
     const onDeck = !heli && entity && this.followDeck(pos, radius, entity);
+    // The player's car may leave the land at the harbour edge (splash, then driving on the bed); everything else
+    // stays pushed onto the land.
+    const nearWater = this.activeMode === 'car' && waterDistance(pos.x, pos.z) < 10;
     if (!onDeck) {
-      const m = heli ? 6000 : 0;
+      const m = heli ? 6000 : nearWater ? 500 : 0;
       pos.x = Math.max(CITY_BOUNDS.minX - m, Math.min(CITY_BOUNDS.maxX + m, pos.x));
       pos.z = Math.max(CITY_BOUNDS.minZ - m, Math.min(CITY_BOUNDS.maxZ + m, pos.z));
     }
-    if (!heli && !onDeck) {
+    if (!heli && !onDeck && !nearWater) {
       const p = pushOntoLand(pos.x, pos.z, 8.0);
       if (p.x !== pos.x || p.z !== pos.z) {
         pos.x = p.x;
@@ -1332,6 +1340,7 @@ class ThirdPersonControllerManager {
       c.heading = c.home.heading;
       c.speed = c.vx = c.vz = 0;
       c.airborne = false;
+      c.inWater = false;
       c.vy = 0;
       c.flightTime = 0;
     }
@@ -1418,6 +1427,23 @@ class ThirdPersonControllerManager {
     c.position.x += (Math.sin(c.heading) * c.speed + c.vx) * dt;
     c.position.z += (Math.cos(c.heading) * c.speed + c.vz) * dt;
     this.resolveHorizontalCollision(c.position, 1.35, c.position.y + 1.0, c);
+
+    // The harbour: crossing the shoreline sinks the car under the surface (water-splash.js draws the splash/ripples).
+    const wet = waterDistance(c.position.x, c.position.z) < 0.5;
+    if (wet && !c.inWater) {
+      c.inWater = true;
+      c.speed *= 0.82;
+      if (!c.airborne) {
+        c.airborne = true;
+        c.vy = Math.min(c.vy || 0, -1.5);
+        c.flightTime = 0;
+        c.airPitch = 0;
+        c.airRoll = 0;
+      }
+    } else if (!wet) {
+      c.inWater = false;
+    }
+    if (c.inWater) c.speed *= Math.max(0.9, 1 - dt * 0.9);
 
     // Angled speed-bump ramps (speed-bumps.js): crossing the crest fast hands the car to its airborne physics.
     if (this.speedBumps && !c.airborne) {

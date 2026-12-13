@@ -26,6 +26,7 @@ function keyboardHarness(city = {}) {
     SPAWN: { x: 0, z: 0 },
     CITY_BOUNDS: { minX: -500, maxX: 500, minZ: -500, maxZ: 500, sidewalkHeight: 0.22 },
     pushOntoLand: (x, z) => ({ x, z }),
+    waterDistance: () => 99,
     isTypingInField: (event) => ['INPUT', 'SELECT'].includes(event.target?.tagName),
     ...city
   };
