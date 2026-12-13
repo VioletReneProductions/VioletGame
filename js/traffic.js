@@ -1426,12 +1426,18 @@ function createTrafficSystem(scene, sidewalks, obstacles) {
     if (pe.type !== 'person') reportCollision(pe, v, contactX, v.bus ? 0.65 : 0.58, contactZ, nx, nz, approachSpeed);
 
     if (typeof pe.speed === 'number') {
-      const headOnDot = Math.abs(pSin * nx + pCos * nz);
-      pe.speed *= 1.0 - (v.bus ? 0.68 : 0.50) * headOnDot;
+      // Only a hit taken on the nose scrubs the player's forward speed. A rear-end shunt must not: it pushes the
+      // car forward instead (the impulse below), or the contact pins it at a crawl on every frame it overlaps.
+      const pushDot = pSin * nx + pCos * nz; // +1: the player is being shoved the way it faces
+      const frontal = Math.max(0, -pushDot);
+      if (frontal > 0) pe.speed *= 1.0 - (v.bus ? 0.68 : 0.50) * Math.min(1, frontal);
       if (pe.type === 'car') {
         const pImpulse = v.bus ? approachSpeed * 0.65 : jImpulse * pPush * 0.48;
         pe.vx = (pe.vx || 0) + nx * pImpulse;
         pe.vz = (pe.vz || 0) + nz * pImpulse;
+        // The forward part of that impulse would be dropped with the next frame's lateral slip, so hand it to the
+        // drivetrain's speed instead: being hit from behind speeds the player up.
+        pe.speed += Math.max(0, pushDot) * Math.min(6, pImpulse);
         const pLocalNx = nx * pCos - nz * pSin;
         const pLocalNz = nx * pSin + nz * pCos;
         if (!v.bus) {
