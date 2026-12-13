@@ -434,6 +434,12 @@ class ThirdPersonControllerManager {
       ent.vx = ent.vz = ent.angularVel = ent.yawRate = ent.steerAngle = ent.skid = ent.gear = ent.shiftTimer = 0;
       ent.rpm = ENVISION.idle;
       ent.pitchVel = ent.rollVel = ent.heaveY = ent.heaveVel = 0;
+      ent.airborne = false;
+      ent.vy = 0;
+      ent.flightTime = 0;
+      ent.airPitch = 0;
+      ent.airRoll = 0;
+      if (ent.mesh) ent.mesh.rotation.x = 0;
       ent.chassisPivot.rotation.x = ent.chassisPivot.rotation.z = 0;
       ent.chassisPivot.position.y = 0;
       ent.lastCollisionSpark = null;
@@ -694,6 +700,11 @@ class ThirdPersonControllerManager {
       rollVel: 0,
       heaveY: 0,
       heaveVel: 0,
+      airborne: false,
+      vy: 0,
+      flightTime: 0,
+      airPitch: 0,
+      airRoll: 0,
       lastCollisionSpark: null,
       steerAngle: 0,
       wheelSpin: 0,
@@ -1320,6 +1331,9 @@ class ThirdPersonControllerManager {
       c.position.set(c.home.x, 0, c.home.z);
       c.heading = c.home.heading;
       c.speed = c.vx = c.vz = 0;
+      c.airborne = false;
+      c.vy = 0;
+      c.flightTime = 0;
     }
   }
 
@@ -1400,10 +1414,34 @@ class ThirdPersonControllerManager {
 
     const prevX = c.position.x;
     const prevZ = c.position.z;
+    const prevY = c.position.y;
     c.position.x += (Math.sin(c.heading) * c.speed + c.vx) * dt;
     c.position.z += (Math.cos(c.heading) * c.speed + c.vz) * dt;
-
     this.resolveHorizontalCollision(c.position, 1.35, c.position.y + 1.0, c);
+
+    // Angled speed-bump ramps (speed-bumps.js): crossing the crest fast hands the car to its airborne physics.
+    if (this.speedBumps && !c.airborne) {
+      for (const bump of this.speedBumps) {
+        const before = (prevX - bump.x) * bump.dx + (prevZ - bump.z) * bump.dz;
+        const after = (c.position.x - bump.x) * bump.dx + (c.position.z - bump.z) * bump.dz;
+        if ((before < 0) === (after < 0)) continue;
+        const lateral = Math.abs((c.position.x - bump.x) * bump.sx + (c.position.z - bump.z) * bump.sz);
+        if (lateral >= bump.halfWidth) continue;
+        const along = (after - before) / Math.max(dt, 1e-4);
+        if (before < 0 && after >= 0 && along > 12) {
+          c.airborne = true;
+          c.vy = Math.min(9, 2.8 + along * 0.28);
+          c.flightTime = 0;
+          c.airPitch = 0;
+          c.airRoll = 0;
+        } else if (Math.abs(along) > 1) {
+          c.heaveVel += 1.0;
+          c.speed *= 0.97;
+        }
+        break;
+      }
+    }
+
     // Each wheel stands on what is under it: the car climbs the curbs (a thump through the suspension, a little speed
     // lost) and tilts with a wheel or two up on the sidewalk
     const sn = Math.sin(c.heading);
@@ -1420,14 +1458,68 @@ class ThirdPersonControllerManager {
       groundSum += h;
     }
     const groundY = groundSum / 4;
+    const hv = Math.hypot(c.speed, c.vx, c.vz);
     if (kerb && Math.abs(c.speed) > 1) {
       c.heaveVel += Math.max(-0.5, Math.min(1.1, kerb * 2.4 + Math.abs(kerb) * Math.abs(c.speed) * 0.05));
       c.speed *= 0.985;
+      // A raised curb taken fast kicks the car off the ground.
+      if (!c.airborne && kerb > 0.05 && hv > 14) {
+        c.airborne = true;
+        c.vy = Math.min(7.5, 1.6 + hv * 0.16);
+        c.flightTime = 0;
+        c.airPitch = 0;
+        c.airRoll = 0;
+      }
     }
-    // (eased over a curb's height; a deck or ramp is followed exactly)
-    c.position.y = Math.abs(groundY - c.position.y) < 0.4 ? c.position.y + (groundY - c.position.y) * Math.min(1, dt * 18) : groundY;
-    const kerbPitch = -((wheelY[0] + wheelY[1]) - (wheelY[2] + wheelY[3])) / (4 * WHEEL_Z);
-    const kerbRoll = ((wheelY[1] + wheelY[3]) - (wheelY[0] + wheelY[2])) / (4 * WHEEL_X);
+    if (c.airborne) {
+      // In the air: gravity, the nose following its path, and a hard landing on the suspension.
+      c.vy -= GRAVITY * dt;
+      c.position.y += c.vy * dt;
+      c.flightTime += dt;
+      const targetAirPitch = Math.atan2(c.vy, Math.max(6, hv)) * Math.sign(c.speed || 1);
+      c.airPitch += (targetAirPitch - c.airPitch) * Math.min(1, dt * 2.5);
+      if (c.position.y <= groundY) {
+        const impact = -c.vy;
+        c.position.y = groundY;
+        c.airborne = false;
+        c.vy = 0;
+        c.flightTime = 0;
+        c.airPitch = 0;
+        c.airRoll = 0;
+        if (impact > 2) {
+          c.heaveVel -= Math.min(4, impact * 0.35);
+          c.pitchVel += Math.min(3, impact * 0.18);
+          c.speed *= Math.max(0.7, 1 - impact * 0.012);
+          this.reportCollision(c, null, 'ground', c.position.x, groundY + 0.2, c.position.z, 0, 1, 0, impact * 0.8);
+        }
+      }
+    } else {
+      // On the ground: rise/fall with the slope, but a crest taken fast lets the ballistic path outrun the ground.
+      const back = 2;
+      const hx = c.position.x - prevX;
+      const hz = c.position.z - prevZ;
+      const hlen = Math.hypot(hx, hz);
+      let slopeVy = 0;
+      if (hlen > 1e-4) {
+        const behind = this.getGroundHeight(c.position.x - (hx / hlen) * back, c.position.z - (hz / hlen) * back, 'car', prevY);
+        slopeVy = Math.max(-0.45, Math.min(0.45, (groundY - behind) / back)) * (hlen / dt);
+      }
+      const ballistic = prevY + (c.vy || 0) * dt - 4.9 * dt * dt;
+      if ((ballistic > groundY + 0.08 && hv > 9) || ballistic > groundY + 1.2) {
+        c.airborne = true;
+        c.vy -= GRAVITY * dt;
+        c.position.y = ballistic;
+        c.flightTime = 0;
+        c.airPitch = 0;
+        c.airRoll = 0;
+      } else {
+        c.vy = slopeVy;
+        // (eased over a curb's height; a deck or ramp is followed exactly)
+        c.position.y = Math.abs(groundY - c.position.y) < 0.4 ? c.position.y + (groundY - c.position.y) * Math.min(1, dt * 18) : groundY;
+      }
+    }
+    const kerbPitch = c.airborne ? 0 : -((wheelY[0] + wheelY[1]) - (wheelY[2] + wheelY[3])) / (4 * WHEEL_Z);
+    const kerbRoll = c.airborne ? 0 : ((wheelY[1] + wheelY[3]) - (wheelY[0] + wheelY[2])) / (4 * WHEEL_X);
 
     // 3-DOF Spring-Damper Chassis Suspension (Pitch, Roll & Vertical Heave)
     // (soft and floaty: the body dives under braking, squats under power and leans hard into the corners & slides)
@@ -1444,6 +1536,14 @@ class ThirdPersonControllerManager {
     c.heaveVel += (-c.heaveY * 85.0 - c.heaveVel * 12.0) * dt;
     c.heaveY = Math.max(-0.08, Math.min(0.14, c.heaveY + c.heaveVel * dt));
     c.chassisPivot.position.y = c.heaveY;
+
+    // The whole car pitches with its flight path, then settles back level on landing.
+    if (c.airborne) {
+      if (c.mesh) c.mesh.rotation.x = c.airPitch;
+    } else if (c.mesh && c.mesh.rotation.x) {
+      c.mesh.rotation.x *= Math.exp(-dt * 8);
+      if (Math.abs(c.mesh.rotation.x) < 0.001) c.mesh.rotation.x = 0;
+    }
 
     if (c.carState) {
       c.carState.value.x = braking || (c.speed === 0 && !throttle) ? 1 : 0;

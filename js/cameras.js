@@ -42,6 +42,10 @@ class CameraSystem {
     this.currentLookAt = new THREE.Vector3(0, 8, 440);
     this.initialized = false;
 
+    // A real jump cuts to a low camera set down beside the landing spot, then glides back to the follow view.
+    this.jumpCam = null;
+    this._jumpLooked = false;
+
     // Follow cameras (chase / action) are smoothed relative to the followed entity, see update()
     this.followEntity = null;
     this.followOffset = new THREE.Vector3();
@@ -219,10 +223,94 @@ class CameraSystem {
     this.camera.updateProjectionMatrix();
   }
 
+  // A real jump in the car cuts to a camera set down low beside where it will come down, which turns to follow it
+  // through the air and holds a moment after it lands, then the chase/action view glides back. Ported from pnz2.
+  updateJumpCam(entity, dt) {
+    const followView = this.activePresetId === 'chase' || this.activePresetId === 'action';
+    let jc = this.jumpCam;
+    if (jc && (entity !== jc.entity || !followView)) {
+      this.endJumpCam();
+      return false;
+    }
+    if (!jc) {
+      if (entity.type !== 'car' || !entity.airborne) {
+        this._jumpLooked = false;
+        return false;
+      }
+      if (!followView || this._jumpLooked || (entity.flightTime || 0) < 0.3) return false;
+      this._jumpLooked = true;
+      const cm = this.controllerManager;
+      const surface = (x, z) => cm.getGroundHeight(x, z, 'car', 0);
+      const p = entity.position;
+      const vy = entity.vy || 0;
+      const h = Math.max(0, p.y - surface(p.x, p.z));
+      const tLeft = (vy + Math.sqrt(vy * vy + 19.6 * h)) / 9.8;
+      const sn = Math.sin(entity.heading);
+      const cs = Math.cos(entity.heading);
+      const vx = sn * entity.speed + (entity.vx || 0);
+      const vz = cs * entity.speed + (entity.vz || 0);
+      const hv = Math.hypot(vx, vz);
+      if (tLeft < 1.1 || hv < 8) return false;
+      // Set down at the side of the flight path, a bit before the landing point.
+      const ax = p.x + vx * tLeft * 0.62;
+      const az = p.z + vz * tLeft * 0.62;
+      const sx = vz / hv;
+      const sz = -vx / hv;
+      const side = Math.min(16, 8 + hv * 0.25);
+      const blocked = (x, z) => {
+        let n = 0;
+        for (const k of cm.nearColliders(x, z, side)) {
+          if (x > k.minX && x < k.maxX && z > k.minZ && z < k.maxZ) n += 10;
+        }
+        return n;
+      };
+      let best = null;
+      for (const sideSign of [1, -1]) {
+        for (const back of [0, 0.35, -0.3]) {
+          const x = ax + sx * side * sideSign - (vx / hv) * side * back;
+          const z = az + sz * side * sideSign - (vz / hv) * side * back;
+          const n = blocked(x, z) + Math.abs(back) * 0.5;
+          if (!best || n < best.n) best = { x, z, n };
+        }
+      }
+      const cx = best.x;
+      const cz = best.z;
+      const landY = surface(p.x + vx * tLeft, p.z + vz * tLeft);
+      const camY = Math.max(surface(cx, cz) + (best.n >= 1 ? 3.2 : 1.1), Math.min(p.y, landY) + 1.4);
+      jc = this.jumpCam = { entity, after: 0, pos: new THREE.Vector3(cx, camY, cz) };
+      this.currentPos.copy(jc.pos);
+      this.currentLookAt.set(p.x, p.y + 0.6, p.z);
+      this.camera.position.copy(this.currentPos);
+      this.camera.lookAt(this.currentLookAt);
+      this.camera.fov = 40;
+      this.camera.updateProjectionMatrix();
+    }
+    if (!entity.airborne) jc.after += dt;
+    if (jc.after > 0.8) {
+      this.endJumpCam();
+      return false;
+    }
+    const p = entity.position;
+    this.currentPos.copy(jc.pos);
+    this._desiredLook.set(p.x, p.y + 0.6, p.z);
+    this.currentLookAt.lerp(this._desiredLook, 1 - Math.exp(-dt * 9));
+    this.camera.position.copy(this.currentPos);
+    this.camera.lookAt(this.currentLookAt);
+    return true;
+  }
+
+  endJumpCam() {
+    this.jumpCam = null;
+    this.followEntity = null;
+    this.setCameraPreset(this.activePresetId);
+  }
+
   update(dt, elapsed) {
     const entity = this.controllerManager.getActiveEntity();
     const desiredPos = this._desiredPos;
     const desiredLook = this._desiredLook;
+
+    if (this.updateJumpCam(entity, dt)) return;
 
     if (this.userOrbitTimer > 0 && !this.isDragging) {
       this.userOrbitTimer = Math.max(0, this.userOrbitTimer - dt);

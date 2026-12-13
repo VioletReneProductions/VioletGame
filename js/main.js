@@ -29,6 +29,7 @@ import { GigHud } from './gig-hud.js';
 import { CarEffects } from './car-effects.js';
 import { WeatherSystem } from './weather.js';
 import { buildCranes } from './cranes.js';
+import { buildSpeedBumps } from './speed-bumps.js';
 import { loadPlayerCar } from './player-car.js';
 import { ActionFX } from './action-fx.js';
 import { ActionAudio } from './action-audio.js';
@@ -321,6 +322,8 @@ async function initApp() {
 
   // 4. Initialize Third-Person Controllers (Person, Car, Cyclist, Helicopter) & Multi-Camera System
   const controllerManager = new ThirdPersonControllerManager(scene, allColliders, version);
+  // Angled speed-bump ramps on Yonge St; taken fast they launch the car into its airborne physics.
+  controllerManager.speedBumps = buildSpeedBumps(scene);
   const SELECTABLE_MODES = ['person', 'car', 'helicopter'];
   const playerCharacterReady = controllerManager.playerCharacterReady;
   // The player's car as a detailed model (player-car.js); the lofted one stays if it can't be fetched
